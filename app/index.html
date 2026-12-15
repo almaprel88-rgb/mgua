@@ -418,7 +418,11 @@ function receiveCampus44(raw){try{const snap=typeof raw==='string'?JSON.parse(ra
   return x;
  });
 }
-for(const k of ['subjects','admissions','grades']){const field=k==='subjects'?'name':'subject';const keys=new Set(p[k].map(x=>x[field]));d[k]=d[k].filter(x=>x.period!==snap.period||!keys.has(x[field])).concat(p[k]);}}else{if(!p.schedule.length)return false;const days=new Set(p.schedule.map(x=>x.date));d.schedule=d.schedule.filter(x=>!days.has(x.date)).concat(p.schedule);}if(Object.values(d).some(rows=>Array.isArray(rows)&&rows.length>3000))return false;const before={...campus40};campus40.data=d;campus40.importedAt=new Date().toISOString();campus40.source44='msal';if(!saveCampus40()){campus40=before;return false;}return true;}catch(_){return false;}}
+for(const k of ['subjects','admissions','grades']){const field=k==='subjects'?'name':'subject';const keys=new Set(p[k].map(x=>x[field]));d[k]=d[k].filter(x=>x.period!==snap.period||!keys.has(x[field])).concat(p[k]);}}else{if(!p.schedule.length)return false;const days=new Set(p.schedule.map(x=>x.date));
+for(const day of String(snap.period||'').split(',')){
+ if(/^\d{4}-\d{2}-\d{2}$/.test(day))days.add(day);
+}
+d.schedule=d.schedule.filter(x=>!days.has(x.date)).concat(p.schedule);}if(Object.values(d).some(rows=>Array.isArray(rows)&&rows.length>3000))return false;const before={...campus40};campus40.data=d;campus40.importedAt=new Date().toISOString();campus40.source44='msal';if(!saveCampus40()){campus40=before;return false;}return true;}catch(_){return false;}}
 const pageBefore44=campusPage40;campusPage40=function(){return pageBefore44().replace('Войди на сайт и перенеси журнал через копирование текста. Автоматический обмен пока не подключён.','Для автоматического переноса нужен нативный модуль подключения. Сейчас он недоступен.').replace('ЛОКАЛЬНЫЙ ИМПОРТ',campus40.source44==='msal'?'СОХРАНЁННЫЙ СНИМОК МГЮА':'СОХРАНЁННЫЕ ДАННЫЕ').replace('Импорт: ','Последние данные: ');};
 syncView40=function(){return `<div class="card"><h3>Подключение МГЮА</h3><span class="pill medium">${campus40.source44==='msal'?'СОХРАНЁННЫЕ ДАННЫЕ':'АВТООБМЕН НЕ ПОДКЛЮЧЁН'}</span><p class="note">Вход выполняется только на официальном сайте. В этой сборке автоматический перенос ещё недоступен; один вход на сайт не загружает данные. Ручной импорт убран.</p><a class="primary wide campus-link" href="https://lk.msal.ru/progress" target="_blank" rel="noopener noreferrer">Войти в МГЮА ↗</a></div><p class="note">ИППУ не является официальным приложением МГЮА.</p>`;};
 empty40=function(){return '<div class="campus-empty"><b>Нет загруженных данных</b><div class="small">Автоматический обмен с МГЮА ещё не подключён.</div></div>';};
@@ -529,6 +533,16 @@ assistantView=function(){return `<div class="chat-shell52 chat48"><div class="ch
 const renderBefore52=render;render=function(){if(view==='tasks'){nav();$('main').innerHTML=taskPage();}else renderBefore52();$('main').setAttribute('data-screen',view);};
 /* grades.js */
 /* planner.js */
+window.handleAppBack = function(){
+ const editor=document.querySelector('dialog[open]');
+ if(editor){editor.close();return true;}
+ if(view==='home')return false;
+ if(view==='study'){showList('all');return true;}
+ if(view==='materials' && selectedSubject50){openMaterials50();return true;}
+ if(view==='campus' && campusTab40!=='overview'){setCampus40('overview');return true;}
+ go('home');
+ return true;
+};
 render();
 startCampusSync();
 </script></body></html>

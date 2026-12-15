@@ -87,7 +87,7 @@ function selectSemester47(current,st){
 }
 // Read-only accordion traversal, limited to identified journal headers.
 const moduleRx=/^(?:БМ|М|Блок\s*модул[ья]|Базовый\s+модуль|Модуль)\s*\d+(?:[.\-]\d+)?(?:\s|$)/i;
-const moduleSummary=/Текущий\s+результат\s*:\s*(\d+(?:[.,]\d+)?)\s*[•·●]?\s*Результат\s+ликвидации\s+задолженности\s*:\s*(\d+(?:[.,]\d+)?)\s*[•·●]?\s*(не\s+допущен(?:а)?|допущен(?:а)?)/i;
+const moduleSummary=/Текущий\s+результат\s*:\s*(\d+(?:[.,]\d+)?)\s*[•·●]?\s*(?:Результат\s+ликвидации\s+задолженности\s*:\s*(\d+(?:[.,]\d+)?)\s*[•·●]?\s*)?(не\s+допущен(?:а)?|допущен(?:а)?)/i;
 const detailLabel=/Текущий результат по дисциплине|Примечание|Результат ликвидации задолженности|Текущий результат по модулю|Баллы за пропущенные занятия/i;
 const status49=s=>/^не\s+допущ/i.test(s)?'Не допущен':'Допущен';
 const visible49=e=>!!e?.getClientRects().length&&getComputedStyle(e).visibility!=='hidden';
@@ -104,14 +104,77 @@ function toggle49(header,card,re){
 }
 function value49(v,label){for(let i=0;i<v.length;i++){let m=v[i].match(label);if(!m)continue;let tail=clean(v[i].slice(m.index+m[0].length)).replace(/^[:•\s]+/,'');if(/^\d+(?:[.,]\d+)?$/.test(tail))return tail.replace(',','.');if(!tail&&/^\d+(?:[.,]\d+)?$/.test(v[i+1]||''))return v[i+1].replace(',','.');}return '';}
 function note49(v){for(let i=0;i<v.length;i++){const m=v[i].match(/^Примечание\s*:?\s*(.*)$/i);if(!m)continue;const n=m[1]||v[i+1]||'';if(n&&!detailLabel.test(n)&&!moduleRx.test(n))return n.slice(0,1000);}return '';}
-function lessons49(card,name,period,module=''){let result=[];for(const node of card.querySelectorAll('*')){if(!visible49(node))continue;const v=lines(node);if(v.length!==3||!/^\d{2}\.\d{2}\.20\d{2}$/.test(v[0])||!/^\d+(?:[.,]\d+)?$/.test(v[2])||v[1].length>100)continue;const [day,month,year]=v[0].split('.');let topic='';for(let p=node.parentElement,i=0;p&&p!==card&&i<5;p=p.parentElement,i++){const a=lines(p),idx=a.indexOf(v[0]);if(idx>0){let t=a[0];if(t.length<350&&!moduleRx.test(t)&&!detailLabel.test(t)&&!/^\d|Текущий результат/i.test(t)){topic=t.replace(/\s*[•·]\s*(?:не\s+)?допущен(?:а)?\s*$/i,'');break;}}}result.push({subject:name,value:v[2].replace(',','.'),period,date:`${year}-${month}-${day}`,type:'Занятие · '+v[1],module,topic});}return unique(result,x=>[x.date,x.value,x.type,x.module,x.topic].join('|'));}
-function modules49(card){let out=[];for(const leaf of [...card.querySelectorAll('*')].filter(e=>visible49(e)&&moduleSummary.test(text(e))&&![...e.children].some(c=>moduleSummary.test(text(c))))){for(let e=leaf,i=0;e&&e!==card&&i<7;e=e.parentElement,i++){let m=text(e).match(moduleSummary);if(!m||!m.index)continue;let title=clean(text(e).slice(0,m.index));if(!moduleRx.test(title)||title.length>180)continue;let body=e;for(let j=0;j<6&&body.parentElement&&body.parentElement!==card;j++){let p=body.parentElement;if(count49(p,moduleSummary)!==1||count49(p,summary)>0)break;body=p;}out.push({title,m,e,body});break;}}return unique(out,x=>x.title);}
+function lessons49(card,name,period,module=''){
+ const result=[];
+ for(const node of card.querySelectorAll('*')){
+  if(!visible49(node))continue;
+  // A lesson has a date, an optional teacher line and a mark or absence.
+  const v=lines(node);
+  if(v.length<2 || v.length>3)continue;
+  const date=v[0].match(/^(\d{1,2})\.(\d{1,2})\.(20\d{2})$/);
+  const value=v[v.length-1];
+  if(!date || !/^(?:\d+(?:[.,]\d+)?|пропуск)$/i.test(value))continue;
+  const teacher=v.length===3?v[1]:'';
+  if(teacher.length>160 || /^\d{1,2}\.\d{1,2}\.\d{4}$/.test(teacher))continue;
+  let topic='';
+  for(let p=node.parentElement,i=0;p&&p!==card&&i<5;p=p.parentElement,i++){
+   const a=lines(p);
+   if(a.indexOf(v[0])<=0)continue;
+   const title=a[0];
+   if(title.length<350 && !moduleRx.test(title) && !detailLabel.test(title) &&
+      !/^\d|Текущий результат/i.test(title) && !summary.test(title)){
+    topic=title.replace(/\s*[•·]\s*(?:не\s+)?допущен(?:а)?\s*$/i,'');
+    break;
+   }
+  }
+  result.push({subject:name,value:value.replace(',','.'),period,
+    date:[date[3],date[2].padStart(2,'0'),date[1].padStart(2,'0')].join('-'),
+    type:teacher?'Занятие · '+teacher:'Занятие',module,topic});
+ }
+ return unique(result,x=>[x.date,x.value,x.type,x.module,x.topic].join('|'));
+}
+function modules49(card){
+ const out=[];
+ const buttons=card.querySelectorAll('button[type=button],[role=button]');
+ for(const button of buttons){
+  const label=text(button);
+  if(!visible49(button) || summary.test(label))continue;
+  const m=label.match(moduleSummary);
+  if(!m || !m.index)continue;
+  const title=clean(label.slice(0,m.index)).replace(/[•·●]\s*$/,'').trim();
+  if(!title || title.length>180 || (!moduleRx.test(title) && !m[2]))continue;
+  const parent=button.parentElement;
+  const body=parent!==card && count49(parent,moduleSummary)===1?parent:button;
+  out.push({title,m,e:button,body});
+ }
+ if(out.length)return unique(out,x=>x.title);
+ // Older pages use non-button accordion headings.
+ for(const leaf of card.querySelectorAll('*')){
+  if(!visible49(leaf)||!moduleSummary.test(text(leaf))||
+     [...leaf.children].some(c=>moduleSummary.test(text(c))))continue;
+  for(let e=leaf,i=0;e&&e!==card&&i<7;e=e.parentElement,i++){
+   const m=text(e).match(moduleSummary);
+   if(!m||!m.index)continue;
+   const title=clean(text(e).slice(0,m.index));
+   if(!moduleRx.test(title)||title.length>180)continue;
+   let body=e;
+   while(body.parentElement && body.parentElement!==card){
+    const parent=body.parentElement;
+    if(count49(parent,moduleSummary)!==1 || count49(parent,summary)>0)break;
+    body=parent;
+   }
+   out.push({title,m,e,body});
+   break;
+  }
+ }
+ return unique(out,x=>x.title);
+}
 function gather49(records,period,sig,allow){
  let state=window.__ippuDetail49;if(!state||state.period!==period||state.sig!==sig)state=window.__ippuDetail49={period,sig,subjects:{},attempts:{},started:Date.now(),lastClick:0};
  const now=Date.now(),within=allow&&now-state.started<120000;let actions=[];
  for(const rec of records){const {name,e}=rec,card=card49(e,summary),v=lines(card),prior=state.subjects[name]||{note:'',bars:'',modules:[],grades:[],expanded:false};const mods=modules49(card);const expanded=v.some(t=>/Текущий результат по дисциплине|^Примечание/i.test(t))||mods.length>0;
   if(expanded){prior.expanded=true;prior.note=note49(v);prior.bars=value49(v,/Текущий результат по дисциплине(?:\s*\(для БАРС\))?/i);
-   for(const {title,m,e:header,body} of mods){let old=prior.modules.find(x=>x.title===title)||{title,grades:[]};let ls=lines(body);const lessons=lessons49(body,name,period,title);const open=ls.some(t=>/^Баллы за пропущенные занятия|^Текущий результат по модулю/i.test(t))||lessons.length>0;const mod={...old,title,current:m[1].replace(',','.'),debt:m[2].replace(',','.'),admission:status49(m[3]),expanded:!!old.expanded||open};if(open){mod.missed=value49(ls,/^Баллы за пропущенные занятия/i);mod.result=value49(ls,/^Текущий результат по модулю/i);mod.grades=lessons;}prior.modules=prior.modules.filter(x=>x.title!==title).concat(mod);if(!open&&!old.expanded){const btn=toggle49(header,body,moduleSummary);if(btn)actions.push({key:name+'|'+title,subject:name,module:title,btn});}}
+   for(const {title,m,e:header,body} of mods){let old=prior.modules.find(x=>x.title===title)||{title,grades:[]};let ls=lines(body);const lessons=lessons49(body,name,period,title);const open=ls.some(t=>/^Баллы за пропущенные занятия|^Текущий результат по модулю/i.test(t))||lessons.length>0;const mod={...old,title,current:m[1].replace(',','.'),debt:(m[2]||'').replace(',','.'),admission:status49(m[3]),expanded:!!old.expanded||open};if(open){mod.missed=value49(ls,/^Баллы за пропущенные занятия/i);mod.result=value49(ls,/^Текущий результат по модулю/i);mod.grades=lessons;}prior.modules=prior.modules.filter(x=>x.title!==title).concat(mod);if(!open&&!old.expanded){const btn=toggle49(header,body,moduleSummary);if(btn)actions.push({key:name+'|'+title,subject:name,module:title,btn});}}
    if(!mods.length)prior.grades=lessons49(card,name,period);
   }else if(!prior.expanded){const btn=toggle49(e,card,summary);if(btn)actions.push({key:name,subject:name,btn});}
   // Reopen an exclusive subject accordion if its module still needs reading.

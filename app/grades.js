@@ -17,7 +17,7 @@ function row54(g) {
     <time>${esc(date || '—')}</time>
     <div>${esc(String(g.topic || title || 'Занятие'))}
     ${subtitle ? '<div class="small">'+esc(subtitle)+'</div>' : ''}</div>
-    <b>${esc(String(g.value ?? '—'))}</b>
+    <b class="${/^пропуск$/i.test(g.value)?'absent':''}">${esc(String(g.value ?? '—'))}</b>
   </div>`;
 }
 function subject54({subject:x,entries}) {

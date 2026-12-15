@@ -62,8 +62,9 @@ function dueLabel(t) {
 }
 function parseDeadline(text) {
   let date='',time='',invalid=false;
-  const clock=text.match(/(?:^|\s)(?:(?:в|к|до)\s+)?([01]?\d|2[0-3]):([0-5]\d)(?=\D|$)/i);
+  const clock=text.match(/(?:^|\s)(?:(?:в|к|до|на)\s+)?(\d{1,2}):(\d{2})(?=\D|$)/i);
   if (clock) {
+    if(Number(clock[1])>23 || Number(clock[2])>59)return {text,invalid:true};
     time=clock[1].padStart(2,'0')+':'+clock[2];
     text=text.replace(clock[0],' ');
   }
@@ -104,7 +105,7 @@ function subjectName(value) {
   if(!value)return '';
   const known=[...data40().subjects.map(x=>x.name),...initialSubjects50];
   const normalized=value.toLowerCase();
-  const aliases={'истории':'История','истории россии':'История России','математике':'Математика',
+  const aliases={'праву':'Право','истории':'История','истории россии':'История России','математике':'Математика',
     'физике':'Физика','английскому':'Английский язык','английскому языку':'Английский язык',
     'латинскому языку':'Латинский язык','латыни':'Латынь','тгп':'ТГП','игпр':'ИГПР',
     'конституционному праву':'Конституционное право','теории государства и права':'Теория государства и права'};
@@ -117,6 +118,7 @@ function subjectName(value) {
 function parseTask(raw) {
   const command=taskCommand.test(raw);
   const {date,time,invalid,text}=parseDeadline(raw.replace(taskCommand,''));
+  if(invalid && (command || taskMarkers.some(re=>re.test(text))))return {invalid:true};
   const type=taskMarkers.findIndex(re=>re.test(text));
   if(type<0 && !command && !taskAction.test(text))return null;
   const kind=taskKinds[type] || (taskAction.test(text)?'ДЗ':'Задача');
@@ -141,6 +143,7 @@ function parseTask(raw) {
     else description=body;
   }
   subject=cleanPart(subject.replace(/^по\s+/i,''));
+  subject=cleanPart(subject.replace(/\s+(?:задали|задано|будет|нужно|надо|необходимо|состоится)$/i,''));
   if(subject)subject=subjectName(subject);
   if(!command && type<0 && !subject && !date)return null;
   if(!command && type<0 && !date && !/[:–—]|(?:^|\s)по\s+/i.test(raw))return null;
@@ -150,14 +153,14 @@ function taskTitle(t) {
   return [t.kind,t.subject,t.description].filter(Boolean).join(' · ');
 }
 function insertTask(task) {
-  if(task.invalid)return 'Уточни дату и пришли задачу ещё раз. Например, «ДЗ по истории на 21 декабря — прочитать § 8».';
+  if(task.invalid)return 'Уточни дату или время и пришли задачу ещё раз. Например, «ДЗ по истории на 21 декабря — прочитать § 8».';
   if(!task.subject || (task.kind==='ДЗ' && !task.description)) {
     pendingTask=task;
     return !task.subject?'По какому предмету? Напиши название или «Отмена».':'Что нужно сделать по этому предмету?';
   }
   const tasks=readTasks();
-  const same=tasks.find(t=>!t.done && t.date===task.date && t.time===task.time &&
-    taskTitle(t).toLowerCase()===taskTitle(task).toLowerCase());
+  const key=t=>taskTitle(t).toLowerCase().replace(/ё/g,'е').replace(/\s+/g,' ').trim();
+  const same=tasks.find(t=>!t.done && t.date===task.date && t.time===task.time && key(t)===key(task));
   if(same)return 'Уже есть в задачах — '+taskTitle(same)+' · '+dueLabel(same)+'.';
   const id=tasks.reduce((max,t)=>Math.max(max,t.id),0)+1;
   const entry={id,kind:task.kind,subject:task.subject,description:task.description,date:task.date,time:task.time,done:false};
@@ -173,19 +176,29 @@ function plannerReply(question) {
     return 'Запись отменена.';
   }
   const query=/^(?:что|како[йея]|какие|сколько|когда|где|есть ли|у меня есть|покажи|напомни,|список|мои|мо[её]|выведи|расскажи|как|почему|зачем|помоги|объясни|подскажи)(?:\s|,|$)/i.test(q) || q.endsWith('?');
-  const day=query?parseDeadline(q.replace(/\?$/,'')).date:'';
-  if((query || /^(?:задачи|дз|домашка|экзамены|зач[её]ты)$/i.test(q)) &&
-     /(?:дз|д\/з|домаш|задач|задали|экзамен|зач[её]т|контрольн|пересдач|коллоквиум|курсов|что (?:мне |нужно |надо )*(?:сделать|сдать|на завтра|на сегодня))/i.test(q)){
+  const when=query?parseDeadline(q.replace(/[?!.]+$/,'')):{};
+  const agenda=query && when.date && !/расписан|пар(?:а|ы|у)|заняти/i.test(q) && /^что (?:у меня |мне )?(?:на )?(?:сегодня|завтра|послезавтра|в |во |в этот день|на |к |\d)/i.test(q);
+  if(agenda || ((query || /^(?:задачи|дз|домашка|экзамены|зач[её]ты)$/i.test(q)) &&
+     /(?:дз|д\/з|домаш|задач|задали|экзамен|зач[её]т|контрольн|пересдач|коллоквиум|курсов|что (?:мне |нужно |надо )*(?:сделать|сдать|на завтра|на сегодня))/i.test(q))){
     if(/^(?:как |объясни|почему|помоги|что такое)/i.test(q))return null;
     const kind=taskMarkers.findIndex(re=>re.test(q.replace(/\?$/,'')));
-    const items=sortedTasks().filter(t=>(!day||t.date===day) && (kind<0 || kind===8 || t.kind===taskKinds[kind]));
+    if(when.invalid)return 'Уточни дату или время.';
+    const phrase=when.text || q;
+    const subject=phrase.match(/(?:^|\s)по\s+(.+?)(?:[?!.]|$)/i);
+    const normalize=value=>value.toLowerCase().replace(/ё/g,'е').replace(/\s+/g,' ').trim();
+    const requested=subject?cleanPart(subject[1]):'';
+    const needle=requested && !taskMarkers.some(re=>re.test(requested)) ? normalize(subjectName(requested)) : '';
+    const items=sortedTasks().filter(t=>(!when.date || t.date===when.date) &&
+        (kind<0 || kind===8 || t.kind===taskKinds[kind]) &&
+        (!needle || normalize(t.subject).includes(needle)));
     return items.length?items.map(t=>'• '+taskTitle(t)+' — '+dueLabel(t)).join('\n'):'Подходящих невыполненных задач нет.';
   }
   if(query || /^(?:не |не надо |не нужно |отмени |удали |я (?:сдал|сделал|выполнил))/i.test(q))return null;
-  if(pendingTask && !taskCommand.test(q)){
+  if(pendingTask && !taskCommand.test(q) && !taskMarkers.some(re=>re.test(q))){
     const task=pendingTask;
     pendingTask=null;
     const answer=parseDeadline(q);
+    if(answer.invalid){pendingTask=task;return "Проверь дату и время и повтори ответ."; }
     if(answer.date && !answer.invalid)task.date=answer.date;
     if(answer.time)task.time=answer.time;
     if(!task.subject)task.subject=subjectName(cleanPart(answer.text.replace(/^по\s+/i,'')) || '');
@@ -205,7 +218,9 @@ function plannerReply(question) {
   return insertTask(task);
 }
 function taskRow(task,compact=false) {
-  const late=!task.done && task.date && task.date<date40();
+  const today=date40();
+  const currentTime=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Moscow',hour:'2-digit',minute:'2-digit'}).format(new Date());
+  const late=!task.done && task.date && (task.date<today || (task.date===today && task.time && task.time<currentTime));
   const badge=task.kind==='Экзамен'?'exam55':task.kind==='ДЗ'?'homework55':'other55';
   return `<div class="task55 ${task.done?'done55':''}">
     <input type="checkbox" aria-label="${task.done?'Вернуть в работу':'Выполнено'} · ${esc(task.subject)}" ${task.done?'checked':''} onchange="toggleTask(${task.id})">

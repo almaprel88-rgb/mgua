@@ -83,7 +83,9 @@ public class MainActivity extends Activity {
     }
     @Override public void onBackPressed() {
         if (login.getVisibility()==View.VISIBLE) closeLogin();
-        else super.onBackPressed();
+        else app.evaluateJavascript("window.handleAppBack && window.handleAppBack()", handled -> {
+            if (!"true".equals(handled) && !isDestroyed()) super.onBackPressed();
+        });
     }
     public final class Host {
         @JavascriptInterface public void postMessage(String command) {
