@@ -85,6 +85,9 @@ internal sealed class Campus : Form
         var remote = portal.CoreWebView2;
         try {
             switch (action) {
+                case "info":
+                    timetable.CoreWebView2.Navigate(PortalOrigin+"info");
+                    break;
                 case "parallel":
                     timetable.CoreWebView2.Navigate(PortalOrigin+"schedule");
                     break;
@@ -92,9 +95,9 @@ internal sealed class Campus : Form
                     login.Show();
                     remote.Navigate(PortalOrigin+"progress");
                     break;
-                case "progress": case "schedule":
+                case "progress": case "schedule": case "profile":
                     login.Hide();
-                    remote.Navigate(PortalOrigin+action);
+                    remote.Navigate(PortalOrigin+(action=="profile" ? "info" : action));
                     break;
                 case "hide": case "close":
                     login.Hide();

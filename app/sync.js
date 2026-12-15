@@ -3,6 +3,7 @@ const campusHost = window.MguaHost || window.chrome?.webview;
 const syncInterval = 15 * 60 * 1000;
 const journalTask = {command:'read'};
 const scheduleTask = {command:'timetable'};
+const ratingTask = {command:'timetable'};
 let syncActive = false;
 let syncStarted = 0;
 let syncInteractive = false;
@@ -25,6 +26,7 @@ function cancelRead(task) {
 function stopSync(message) {
   cancelRead(journalTask);
   cancelRead(scheduleTask);
+  cancelRead(ratingTask);
   syncActive = false;
   hostCommand('close');
   syncStatus(message);
@@ -46,11 +48,12 @@ function queueRead(task, delay) {
 function beginSync(interactive = false) {
   if (!campusHost || (syncActive && !interactive)) return;
   if (syncActive) stopSync('');
-  for (const task of [journalTask,scheduleTask]) {
+  for (const task of [journalTask,scheduleTask,ratingTask]) {
     task.done = false;
     task.received = false;
     task.waits = 0;
   }
+  ratingTask.started = 0;
   syncInteractive = interactive;
   scheduleStarted = false;
   scheduleFallback = false;
@@ -67,9 +70,30 @@ function startSchedule() {
   hostCommand('parallel');
   queueRead(scheduleTask, 140);
 }
+function startRating(useJournal) {
+  ratingTask.command = useJournal ? 'read' : 'timetable';
+  ratingTask.started = Date.now();
+  ratingTask.waits = 0;
+  ratingTask.done = false;
+  hostCommand(useJournal ? 'profile' : 'info');
+  queueRead(ratingTask, 150);
+}
+function acceptRating(value) {
+  if (!/^\d+(?:[.,]\d+)?$/.test(value)) return false;
+  const previous = campus40;
+  const data = data40();
+  campus40 = {...campus40,
+    data:{...data,profile:{...data.profile,rating:value}},
+    last45:{...campus40.last45,rating:new Date().toISOString()}
+  };
+  if (!saveCampus40()) { campus40 = previous; return false; }
+  if (view === 'home' || (view === 'campus' && ['overview','profile','sync'].includes(campusTab40))) render();
+  return true;
+}
 function completeTask(task) {
   cancelRead(task);
   task.done = true;
+  if (task===scheduleTask && task.received) startRating(scheduleFallback);
   if (!journalTask.done || !scheduleTask.done) return;
   // Some portals keep authorization in per-tab storage. Retry there once.
   if (!scheduleTask.received && !scheduleFallback && journalTask.received) {
@@ -81,23 +105,39 @@ function completeTask(task) {
     queueRead(scheduleTask, 140);
     return;
   }
+  if (!ratingTask.started) startRating(true);
+  if (!ratingTask.done) return;
+  if (!ratingTask.received && ratingTask.command==='timetable' && journalTask.received) {
+    startRating(true);
+    return;
+  }
   const message = journalTask.received && scheduleTask.received
     ? 'Журнал и расписание обновлены.'
     : journalTask.received ? 'Журнал обновлён. Расписание пока недоступно.'
     : scheduleTask.received ? 'Расписание обновлено. Журнал пока недоступен.'
     : 'Не удалось обновить данные. Проверь подключение к МГЮА.';
-  stopSync(message);
+  stopSync(message + (ratingTask.received ? '' : ' Рейтинг пока недоступен.'));
 }
 window.campusClosed = () => stopSync('Окно входа закрыто. Можно войти вручную.');
 window.campusResult = (id, value) => {
-  const task = id === journalTask.id ? journalTask : id === scheduleTask.id ? scheduleTask : null;
+  const task = [journalTask,scheduleTask,ratingTask].find(item=>item.id===id);
   if (!syncActive || !task || task.done) return;
   cancelRead(task);
   let snapshot;
   try { snapshot = JSON.parse(value); } catch (_) {}
   const kind = snapshot?.kind;
   const elapsed = Date.now() - syncStarted;
-  if (task === scheduleTask) {
+  if (task === ratingTask) {
+    if (kind === 'rating') {
+      task.received = acceptRating(snapshot.value);
+      completeTask(task);
+      return;
+    }
+    if (Date.now()-task.started > 8000 || (kind==='login' && task.waits>=5)) {
+      completeTask(task);
+      return;
+    }
+  } else if (task === scheduleTask) {
     if (kind === 'schedule') {
       task.received = acceptCampus45(snapshot);
       if (view === 'home') render();

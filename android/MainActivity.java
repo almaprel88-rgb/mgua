@@ -93,6 +93,9 @@ public class MainActivity extends Activity {
     private void handle(String command) {
         if (isFinishing() || isDestroyed() || !LOCAL.equals(app.getUrl())) return;
         switch (command) {
+            case "info":
+                timetable.loadUrl(BASE+"info");
+                break;
             case "parallel":
                 timetable.loadUrl(BASE+"schedule");
                 break;
@@ -100,9 +103,9 @@ public class MainActivity extends Activity {
                 login.setVisibility(View.VISIBLE);
                 portal.loadUrl(BASE+"progress");
                 break;
-            case "progress": case "schedule":
+            case "progress": case "schedule": case "profile":
                 login.setVisibility(View.INVISIBLE);
-                portal.loadUrl(BASE+command);
+                portal.loadUrl(BASE+("profile".equals(command) ? "info" : command));
                 break;
             case "hide": case "close":
                 CookieManager.getInstance().flush();

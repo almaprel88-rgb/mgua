@@ -21,6 +21,15 @@ const summary=/(зач[её]т\s+с\s+оценкой|дифференциров�
 const waiting=(message,busy=false)=>JSON.stringify({kind:'waiting',message,busy});
 if(!document.body||document.readyState==='loading')return waiting('Загрузка страницы');
 if(document.querySelector('input[type=password]') || /Вход в личный кабинет/i.test(text(document.body)))return JSON.stringify({kind:'login'});
+if(location.pathname.replace(/\/$/,'')==='/info'){
+ const info=document.getElementById('user-info') || document.querySelector('main');
+ const label=info && [...info.querySelectorAll('div,dt,span,th')].find(e=>
+   e.getClientRects().length && /^Рейтинг\s*:?$/i.test(text(e)));
+ const value=text(label?.nextElementSibling);
+ const match=value.match(/^(\d+(?:[.,]\d+)?)\s*балл(?:а|ов)?$/i);
+ if(match)return JSON.stringify({kind:'rating',value:match[1]});
+ return waiting('Ожидание рейтинга');
+}
 // Only synchronization state, no credentials or educational data, is stored on the site.
 const semesterKey='ippu.semester.sync47';
 const readState=()=>{try{return JSON.parse(sessionStorage.getItem(semesterKey)||'null')}catch(_){return window.__ippuSem47||null}};

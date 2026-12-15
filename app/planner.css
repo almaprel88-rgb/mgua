@@ -1,0 +1,29 @@
+.widget55{margin:18px 0}
+.widget55 h2,.editor55 h2{margin:0}
+.task55{display:grid;align-items:center;grid-template-columns:24px minmax(0,1fr) 36px;gap:12px;padding:15px 0;border-bottom:1px solid var(--line)}
+.task55:last-child{border-bottom:0}
+.task55 input[type=checkbox]{margin:0;width:21px;height:21px;accent-color:var(--accent);cursor:pointer}
+.taskbody55{display:grid;gap:5px;text-align:left;min-width:0;background:transparent;color:var(--text);padding:0;overflow-wrap:anywhere}
+.taskbody55 b{font-size:16px}
+.taskmeta55,.tasktabs55,.tasklinks55{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.tasktext55{font-size:14px;line-height:1.5;color:var(--muted);white-space:pre-wrap}
+.truncate55{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.tasklinks55{padding-top:12px}
+.tasktabs55{margin:16px 0}
+.tasktabs55 [aria-pressed=true]{color:var(--accent);background:var(--soft)}
+.done55 b,.done55 .tasktext55{text-decoration:line-through;opacity:.7}
+.type55{font-size:12px;font-weight:700;line-height:1.3;padding:4px 9px;border-radius:8px}
+.homework55{background:var(--soft);color:var(--accent)}
+.exam55{background:#ffe4d4;color:#893809}
+.other55{background:#c8f3e3;color:#0e5a43}
+.late55{color:#bc303e!important}
+[data-theme=dark] .late55{color:#ff9b99!important}
+.rating55{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:14px}
+.rating55 strong{display:block;font-size:26px;letter-spacing:-.5px;margin:5px 0;color:var(--accent)}
+.editor55{width:min(440px,94vw);max-height:90dvh;overflow:auto;border:1px solid var(--line);border-radius:22px;background:var(--card);color:var(--text);box-shadow:var(--shadow);padding:22px}
+.editor55::backdrop{background:#090821a6}
+.editor55 form,.editor55 label{display:grid;gap:12px;min-width:0}
+.editor55 label{font-size:13px;gap:6px}
+.editor55 input,.editor55 textarea,.editor55 select{width:100%;min-width:0;background:var(--bg);color:var(--text);border:1px solid var(--line);padding:11px;border-radius:12px;font-size:15px}
+.dates55{display:grid;grid-template-columns:1.35fr 1fr;gap:10px}
+@media(max-width:430px){.task55{gap:8px;grid-template-columns:22px minmax(0,1fr) 24px}.tasklinks55 button{font-size:13px}.editor55{padding:16px}.dates55{grid-template-columns:1fr}}
