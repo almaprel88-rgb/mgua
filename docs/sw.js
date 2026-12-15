@@ -1,7 +1,7 @@
 const scope = self.registration.scope;
 const prefix = 'mgua:' + scope + ':';
-const version = prefix + '8836e61624c70caf';
-const paths = ["./index.html", "./MGUA.scriptable", "./manifest.webmanifest", "./icon-180.png", "./icon-192.png", "./icon-512.png"];
+const version = prefix + 'b23987a7ae17bb4d';
+const paths = ["./index.html", "./MGUA.scriptable", "./MGUA3.scriptable", "./iphone.html", "./manifest.webmanifest", "./icon-180.png", "./icon-192.png", "./icon-512.png"];
 const assets = paths.map(path => new URL(path, scope).href);
 
 self.addEventListener('install', event => event.waitUntil((async () => {

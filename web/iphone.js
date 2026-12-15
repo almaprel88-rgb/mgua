@@ -1,13 +1,10 @@
-// МГЮА · версия команды 2. Вход и учебные данные остаются на устройстве.
-await (async () => {
+// MGUA3 · МГЮА для iPhone. Вход только на lk.msal.ru.
+async function launchMgua() {
 const portal = 'https://lk.msal.ru'
 const site = 'https://almaprel88-rgb.github.io/mgua/'
-const readJournal = /* embedded journal */
-const localUI = /* embedded application */
+let readJournal
 const pause = ms => new Promise(resolve => Timer.schedule(ms, false, resolve))
-const main = new WebView()
-const extra = new WebView()
-let app
+let main, extra, app
 let stage = '01 · запуск'
 const guard = 'location.origin + location.pathname === ' + JSON.stringify(site)
 const run = code => app.evaluateJavaScript('(' + guard + ') && (' + code + ')', false)
@@ -33,7 +30,8 @@ async function notice(title, message, actions = ['Продолжить']) {
 }
 
 async function openInterface() {
-  for (const local of [true, false]) {
+  const localUI = /* embedded application */
+  for (const local of (localUI ? [true, false] : [false])) {
     stage = local ? '02 · встроенный интерфейс' : '03 · загрузка сайта'
     app = new WebView()
     app.shouldAllowRequest = request => {
@@ -80,14 +78,21 @@ async function showPortal(explained = false) {
 }
 
 async function launch() {
-  await openInterface()
-  const first = await bounded(run("!localStorage.getItem('mgua.phone.v2')"), 3000)
+  // The first visible step does not depend on the network or on a WebView.
+  let marker, files, first = true
+  try {
+    files = FileManager.local()
+    marker = files.joinPath(files.libraryDirectory(), 'mgua3-started')
+    first = !files.fileExists(marker)
+  } catch (_) { /* An unavailable marker only repeats the welcome. */ }
   if (first) {
-    await notice('МГЮА · первый запуск', 'Интерфейс готов. Сейчас проверим вход на lk.msal.ru. Если появится форма, войди на сайте университета и нажми «Готово» после появления кабинета.', ['Проверить вход'])
-    await bounded(run("localStorage.setItem('mgua.phone.v2','1'), true"), 3000)
+    await notice('MGUA3 · Команда запущена', 'Сейчас откроется lk.msal.ru. Если появится форма входа, войди на сайте университета. Нажми «Готово», когда увидишь личный кабинет.', ['Открыть кабинет'])
+    await pause(350)
   }
+  main = new WebView()
   let prepared = false
-  for (const path of ['/progress', '/']) {
+  const paths = first ? ['/', '/progress'] : ['/progress', '/']
+  for (const path of paths) {
     try {
       stage = '05 · загрузка lk.msal.ru'
       await bounded(main.loadURL(portal + path))
@@ -97,14 +102,20 @@ async function launch() {
       prepared = true
       break
     } catch (_) {
-      if (path === '/progress' && (stage.startsWith('05') || stage.startsWith('06'))) continue
+      if (path === paths[0] && (stage.startsWith('05') || stage.startsWith('06'))) continue
       await notice('МГЮА · ' + stage, 'Кабинет не загрузился. Откроем сохранённые данные. Повторить загрузку можно в разделе «Учёба» → «Подключение».')
       break
     }
   }
+  await openInterface()
+  readJournal = /* embedded journal */
+  extra = new WebView()
   stage = '09 · подключение интерфейса'
   if (!await bounded(run("window.connectMguaPhone()"), 4000)) {
     throw new Error('Обнови страницу МГЮА и запусти команду снова.')
+  }
+  if (first && prepared && marker) {
+    try { files.writeString(marker, '1') } catch (_) {}
   }
 
   const destinations = {
@@ -114,7 +125,7 @@ async function launch() {
   const failed = new Set()
   let closed = false
   stage = '10 · открытие приложения'
-  const visible = app.present(true).then(() => { closed = true })
+  const visible = app.present(false).then(() => { closed = true })
   while (!closed) {
     stage = '11 · обновление данных'
     // The UI can request only known university views. No arbitrary URL or code is accepted.
@@ -166,7 +177,8 @@ try {
   await launch()
 } catch (error) {
   const reason = error && error.message === 'timeout' ? 'Время ожидания истекло.' : 'Не удалось завершить этот шаг.'
-  await notice('МГЮА · ' + stage, reason + ' Запусти MGUA снова. Если ошибка повторится, сообщи номер шага из заголовка.')
+  await notice('MGUA3 · ' + stage, reason + ' Запусти команду снова. Если ошибка повторится, сообщи номер шага из заголовка.')
 }
-})()
+}
+await launchMgua()
 Script.complete()

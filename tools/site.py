@@ -1,5 +1,6 @@
 """Build the GitHub Pages site and iPhone companion from the native UI."""
 import hashlib
+from html import escape
 import json
 from pathlib import Path
 import tempfile
@@ -19,6 +20,18 @@ def change(text, before, after):
     if text.count(before) != 1:
         raise ValueError(f"Application template changed near {before!r}")
     return text.replace(before, after)
+
+
+def js_text(source):
+    # Avoid unmanageably long lines when Scriptable opens the editor on import.
+    chunks = (source[i:i+112] for i in range(0, len(source), 112))
+    return "[\n    " + ",\n    ".join(json.dumps(s, ensure_ascii=False) for s in chunks) + "\n  ].join('')"
+
+
+def package(name, source):
+    return json.dumps({"name": name, "icon": {"color": "purple", "glyph": "book"},
+                       "always_run_in_app": True, "script": source, "share_sheet_inputs": []},
+                      ensure_ascii=False)
 
 
 def build():
@@ -45,12 +58,13 @@ def build():
     head = read(WEB / "head.html")
     embedded = change(html, head, head.partition("<link")[0])
     embedded = change(embedded, "if ('serviceWorker' in navigator) {", "if (false) {")
-    companion = change(read(WEB / "iphone.js"), "/* embedded journal */", json.dumps(parser, ensure_ascii=False))
-    companion = change(companion, "/* embedded application */", json.dumps(embedded, ensure_ascii=False))
-    package = {"name": "MGUA", "icon": {"color": "purple", "glyph": "book"},
-               "always_run_in_app": True, "script": companion, "share_sheet_inputs": []}
+    companion = change(read(WEB / "iphone.js"), "/* embedded journal */", js_text(parser))
+    full = change(companion, "/* embedded application */", js_text(embedded))
+    light = change(companion, "/* embedded application */", "null")
+    install = change(read(WEB / "iphone.html"), "{{SCRIPT}}", escape(light, quote=False))
 
-    files = {"index.html": html, "MGUA.scriptable": json.dumps(package, ensure_ascii=False),
+    files = {"index.html": html, "MGUA.scriptable": package("MGUA", full),
+             "MGUA3.scriptable": package("MGUA3", light), "iphone.html": install,
              "manifest.webmanifest": read(WEB / "manifest.webmanifest"), ".nojekyll": ""}
     for name, content in files.items():
         (OUT / name).write_text(content, encoding="utf-8", newline="\n")

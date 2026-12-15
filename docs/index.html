@@ -1231,7 +1231,7 @@ const webInstall = document.getElementById('web-install');
 const webSyncView = syncView40;
 const webAgenda = homeSchedule52;
 const webIcon = '<img src="./icon-180.png" alt="" width="54" height="54">';
-const webRun = '<a class="primary wide web-action" href="scriptable:///run/MGUA">Запустить MGUA</a>';
+const webRun = '<a class="primary wide web-action" href="./iphone.html">Установить MGUA3</a><a class="plain wide web-action" href="scriptable:///run/MGUA3">Запустить MGUA3</a>';
 const webLink = '<button class="primary wide" onclick="webHelp()">Войти в МГЮА</button>';
 webInstall.hidden = webStandalone;
 let webPrompt = null;
@@ -1253,15 +1253,15 @@ function webHelp(mode='login') {
     (login ? `<p>Для загрузки оценок, расписания и рейтинга один раз подключи Scriptable на iPhone.</p>
     <ol>
       <li>Установи <a href="https://apps.apple.com/ru/app/scriptable/id1405459188" target="_blank" rel="noopener noreferrer">Scriptable из App Store ↗</a>.</li>
-      <li><a download="MGUA.scriptable" href="./MGUA.scriptable">Скачай MGUA.scriptable ↓</a> в Safari. Открой файл из «Загрузок» через Scriptable и добавь команду MGUA.</li>
-      <li>Запусти MGUA. Введи логин и пароль в кабинете <b>lk.msal.ru</b>. После входа нажми «Готово».</li>
+      <li>Нажми «Установить MGUA3». Скопируй код и вставь его в новую команду Scriptable.</li>
+      <li>Нажми ▶ в Scriptable. Войди в кабинет <b>lk.msal.ru</b>. После входа нажми «Готово».</li>
     </ol>${webRun}
     <p class="small">Данные появятся в окне Scriptable. Safari хранит задачи и прогресс отдельно. Пароль вводится только на сайте университета.</p>
     <button class="plain wide" onclick="this.closest('dialog').close();webHelp('shortcut')">Как сделать ярлык с оценками</button>` :
     `<h3>С оценками и расписанием</h3>
     <p>Сначала подключи личный кабинет через Scriptable. Затем добавь команду на экран iPhone.</p>
     <ol>
-      <li>В приложении «Команды» нажми «+» и добавь действие Scriptable «Run Script». Выбери MGUA и включи открытие приложения.</li>
+      <li>В приложении «Команды» нажми «+» и добавь действие Scriptable «Run Script». Выбери MGUA3 и включи открытие приложения.</li>
       <li>Назови команду «МГЮА» и выбери «На экран „Домой“» в меню команды.</li>
       <li>Нажми на значок и выбери <a href="./icon-512.png" download="МГЮА.png">иконку МГЮА ↓</a>, затем «Добавить».</li>
     </ol>

@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="theme-color" content="#10111c">
+<link rel="icon" href="./icon-180.png">
+<title>МГЮА · Установка на iPhone</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(ellipse at 8% 0,#302052,transparent 52%),#0e0f18;color:#f4f3ff;
+ font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;min-height:100vh}
+main{max-width:500px;margin:auto;padding:calc(22px + env(safe-area-inset-top)) 18px calc(30px + env(safe-area-inset-bottom))}
+header,li{display:flex;gap:13px;align-items:center}
+header img{border-radius:16px;box-shadow:0 7px 24px #6b42fd30}
+header b{font-size:21px}header span{font-size:13px;color:#c5b6f8;display:block}
+h1{font-size:clamp(24px,6vw,30px);letter-spacing:-.7px;margin:24px 0 8px}
+p{margin:0 0 17px;color:#c3c3dc;font-size:15px}
+a{color:#c6adff;text-decoration-thickness:1px;text-underline-offset:3px}
+section,details{border-radius:22px;border:1px solid #ffffff20;background:#191b2b;padding:17px}
+button,.action{display:flex;align-items:center;justify-content:center;gap:10px;color:white;
+ background:linear-gradient(120deg,#6533cc,#2b59a2);font:inherit;font-weight:650;width:100%;min-height:50px;
+ border:1px solid #ffffff38;border-radius:14px;cursor:pointer;text-decoration:none}
+.action{background:#26283f;color:#e6deff;font-size:15px}
+ol{list-style:none;padding:0;counter-reset:steps;margin:19px 0}
+li{align-items:start;margin:14px 0;font-size:15px}
+li:before{counter-increment:steps;content:counter(steps);border-radius:9px;background:#312a54;
+ color:#d6c1ff;font-weight:700;min-width:26px;line-height:26px;text-align:center}
+#status:empty{display:none}#status{margin:12px 0 0;color:#9ce5c8;font-size:14px}
+textarea{border:1px solid #8585a3;background:#10111c;color:inherit;min-height:140px;width:100%;margin-top:14px;
+ border-radius:10px;font:16px monospace;padding:10px}
+details{margin-top:15px;border-radius:16px;padding:14px 17px}
+summary{font-weight:600;cursor:pointer}details p{margin:12px 0 0}
+footer{font-size:13px;color:#acadc9;margin:18px 4px}
+</style>
+</head>
+<body>
+<main>
+<header><img src="./icon-180.png" width="54" height="54" alt=""><div><b>МГЮА</b><span>MGUA3 · iPhone</span></div></header>
+<h1>Запуск без скачивания файла</h1>
+<p>Создай новую команду в <a href="https://apps.apple.com/ru/app/scriptable/id1405459188">Scriptable</a>. Старую можно оставить.</p>
+<section>
+<button id="copy" type="button"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="8" y="8" width="13" height="13" rx="3"/><path d="M5 16H4a2 2 0 0 1-2-2V5a3 3 0 0 1 3-3h9a2 2 0 0 1 2 2v1"/></svg>Скопировать код MGUA3</button>
+<div id="status" role="status"></div>
+<ol>
+<li><div>Скопируй код кнопкой выше. В Scriptable нажми <b>«+»</b> и назови команду <b>MGUA3</b>.</div></li>
+<li><div>Вставь код в пустой редактор и нажми <b>▶</b> для запуска.</div></li>
+<li><div>Появится <b>«MGUA3 · Команда запущена»</b>. Нажми «Открыть кабинет». После входа на <b>lk.msal.ru</b> нажми «Готово».</div></li>
+</ol>
+<a class="action" href="scriptable:///add">Создать команду в Scriptable ↗</a>
+</section>
+<details><summary>Уже добавил MGUA3</summary>
+<p><a href="scriptable:///run/MGUA3">Запустить MGUA3 ↗</a> или нажми на карточку MGUA3 в списке команд Scriptable.</p>
+<p>Для установки файлом <a href="./MGUA3.scriptable" download="MGUA3.scriptable">скачай MGUA3</a>, открой в Scriptable и выбери «Add to My Scripts». Затем запусти команду из списка.</p></details>
+<details id="source"><summary>Посмотреть код</summary>
+<textarea id="code" aria-label="Код команды MGUA3" readonly spellcheck="false" autocapitalize="off">{{SCRIPT}}</textarea></details>
+<footer>Команда открывает личный кабинет университета и показывает журнал, рейтинг и расписание внутри Scriptable. Пароль вводится только на сайте университета.</footer>
+</main>
+<script>
+const code=document.querySelector('#code'),statusLine=document.querySelector('#status');
+document.querySelector('#copy').onclick=async()=>{
+  try{
+    await navigator.clipboard.writeText(code.value);
+    statusLine.textContent='Код скопирован. Теперь открой Scriptable.';
+  }catch(e){
+    document.querySelector('#source').open=true;
+    code.focus();code.select();code.setSelectionRange(0,code.value.length);
+    statusLine.textContent='Выбери «Скопировать» в меню выделенного текста внизу страницы.';
+    code.scrollIntoView({block:'center'});
+  }
+};
+</script>
+</body>
+</html>

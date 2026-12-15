@@ -1,0 +1,468 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="theme-color" content="#10111c">
+<link rel="icon" href="./icon-180.png">
+<title>МГЮА · Установка на iPhone</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(ellipse at 8% 0,#302052,transparent 52%),#0e0f18;color:#f4f3ff;
+ font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;min-height:100vh}
+main{max-width:500px;margin:auto;padding:calc(22px + env(safe-area-inset-top)) 18px calc(30px + env(safe-area-inset-bottom))}
+header,li{display:flex;gap:13px;align-items:center}
+header img{border-radius:16px;box-shadow:0 7px 24px #6b42fd30}
+header b{font-size:21px}header span{font-size:13px;color:#c5b6f8;display:block}
+h1{font-size:clamp(24px,6vw,30px);letter-spacing:-.7px;margin:24px 0 8px}
+p{margin:0 0 17px;color:#c3c3dc;font-size:15px}
+a{color:#c6adff;text-decoration-thickness:1px;text-underline-offset:3px}
+section,details{border-radius:22px;border:1px solid #ffffff20;background:#191b2b;padding:17px}
+button,.action{display:flex;align-items:center;justify-content:center;gap:10px;color:white;
+ background:linear-gradient(120deg,#6533cc,#2b59a2);font:inherit;font-weight:650;width:100%;min-height:50px;
+ border:1px solid #ffffff38;border-radius:14px;cursor:pointer;text-decoration:none}
+.action{background:#26283f;color:#e6deff;font-size:15px}
+ol{list-style:none;padding:0;counter-reset:steps;margin:19px 0}
+li{align-items:start;margin:14px 0;font-size:15px}
+li:before{counter-increment:steps;content:counter(steps);border-radius:9px;background:#312a54;
+ color:#d6c1ff;font-weight:700;min-width:26px;line-height:26px;text-align:center}
+#status:empty{display:none}#status{margin:12px 0 0;color:#9ce5c8;font-size:14px}
+textarea{border:1px solid #8585a3;background:#10111c;color:inherit;min-height:140px;width:100%;margin-top:14px;
+ border-radius:10px;font:16px monospace;padding:10px}
+details{margin-top:15px;border-radius:16px;padding:14px 17px}
+summary{font-weight:600;cursor:pointer}details p{margin:12px 0 0}
+footer{font-size:13px;color:#acadc9;margin:18px 4px}
+</style>
+</head>
+<body>
+<main>
+<header><img src="./icon-180.png" width="54" height="54" alt=""><div><b>МГЮА</b><span>MGUA3 · iPhone</span></div></header>
+<h1>Запуск без скачивания файла</h1>
+<p>Создай новую команду в <a href="https://apps.apple.com/ru/app/scriptable/id1405459188">Scriptable</a>. Старую можно оставить.</p>
+<section>
+<button id="copy" type="button"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="8" y="8" width="13" height="13" rx="3"/><path d="M5 16H4a2 2 0 0 1-2-2V5a3 3 0 0 1 3-3h9a2 2 0 0 1 2 2v1"/></svg>Скопировать код MGUA3</button>
+<div id="status" role="status"></div>
+<ol>
+<li><div>Скопируй код кнопкой выше. В Scriptable нажми <b>«+»</b> и назови команду <b>MGUA3</b>.</div></li>
+<li><div>Вставь код в пустой редактор и нажми <b>▶</b> для запуска.</div></li>
+<li><div>Появится <b>«MGUA3 · Команда запущена»</b>. Нажми «Открыть кабинет». После входа на <b>lk.msal.ru</b> нажми «Готово».</div></li>
+</ol>
+<a class="action" href="scriptable:///add">Создать команду в Scriptable ↗</a>
+</section>
+<details><summary>Уже добавил MGUA3</summary>
+<p><a href="scriptable:///run/MGUA3">Запустить MGUA3 ↗</a> или нажми на карточку MGUA3 в списке команд Scriptable.</p>
+<p>Для установки файлом <a href="./MGUA3.scriptable" download="MGUA3.scriptable">скачай MGUA3</a>, открой в Scriptable и выбери «Add to My Scripts». Затем запусти команду из списка.</p></details>
+<details id="source"><summary>Посмотреть код</summary>
+<textarea id="code" aria-label="Код команды MGUA3" readonly spellcheck="false" autocapitalize="off">// MGUA3 · МГЮА для iPhone. Вход только на lk.msal.ru.
+async function launchMgua() {
+const portal = 'https://lk.msal.ru'
+const site = 'https://almaprel88-rgb.github.io/mgua/'
+let readJournal
+const pause = ms =&gt; new Promise(resolve =&gt; Timer.schedule(ms, false, resolve))
+let main, extra, app
+let stage = '01 · запуск'
+const guard = 'location.origin + location.pathname === ' + JSON.stringify(site)
+const run = code =&gt; app.evaluateJavaScript('(' + guard + ') &amp;&amp; (' + code + ')', false)
+
+async function bounded(promise, ms = 14000) {
+  let timer
+  const timeout = new Promise((_, reject) =&gt; {
+    timer = Timer.schedule(ms, false, () =&gt; reject(new Error('timeout')))
+  })
+  try {
+    return await Promise.race([promise, timeout])
+  } finally {
+    if (timer) timer.invalidate()
+  }
+}
+
+async function notice(title, message, actions = ['Продолжить']) {
+  const alert = new Alert()
+  alert.title = title
+  alert.message = message
+  for (const action of actions) alert.addAction(action)
+  return await alert.presentAlert()
+}
+
+async function openInterface() {
+  const localUI = null
+  for (const local of (localUI ? [true, false] : [false])) {
+    stage = local ? '02 · встроенный интерфейс' : '03 · загрузка сайта'
+    app = new WebView()
+    app.shouldAllowRequest = request =&gt; {
+      const url = String(request.url)
+      return url === 'about:blank' || url.startsWith(site) || url.startsWith('data:image/')
+    }
+    try {
+      if (local) await bounded(app.loadHTML(localUI, site), 5000)
+      else await bounded(app.loadURL(site))
+      stage = '04 · проверка интерфейса'
+      const ready = await bounded(run(`typeof window.connectMguaPhone === 'function' &amp;&amp;
+        !!document.querySelector('main .agenda52') &amp;&amp; !!window.localStorage`), 3000)
+      if (ready) return
+    } catch (_) {
+      // A fresh WebView on the actual HTTPS origin can recover from opaque HTML storage.
+    }
+  }
+  throw new Error('interface')
+}
+
+async function loginNeeded() {
+  // Check page state only. Never read form values, cookies or authorization headers.
+  for (let i = 0; i &lt; 32; i++) {
+    const state = await main.evaluateJavaScript(`(() =&gt; {
+      if (location.origin !== 'https://lk.msal.ru') return 'redirect'
+      if (document.querySelector('input[type=password]') ||
+          /Вход в личный кабинет/i.test(document.body?.innerText || '')) return 'login'
+      if (/Журнал успеваемости|Мои данные|Расписание занятий/i.test(document.body?.innerText || '')) return 'ready'
+      return document.body?.innerText.trim() ? 'wait' : 'empty'
+    })()`, false)
+    if (state === 'empty' &amp;&amp; i === 31) throw new Error('empty')
+    if (state !== 'wait' &amp;&amp; state !== 'empty') return state !== 'ready'
+    await pause(160)
+  }
+  return true
+}
+
+async function showPortal(explained = false) {
+  stage = '07 · вход в МГЮА'
+  if (!explained) await notice('Вход в МГЮА', 'Войди в личный кабинет университета. Когда откроется кабинет, нажми «Готово» и дождись загрузки данных.')
+  await main.present(false)
+  stage = '08 · журнал после входа'
+  await bounded(main.loadURL(portal + '/progress'))
+}
+
+async function launch() {
+  // The first visible step does not depend on the network or on a WebView.
+  let marker, files, first = true
+  try {
+    files = FileManager.local()
+    marker = files.joinPath(files.libraryDirectory(), 'mgua3-started')
+    first = !files.fileExists(marker)
+  } catch (_) { /* An unavailable marker only repeats the welcome. */ }
+  if (first) {
+    await notice('MGUA3 · Команда запущена', 'Сейчас откроется lk.msal.ru. Если появится форма входа, войди на сайте университета. Нажми «Готово», когда увидишь личный кабинет.', ['Открыть кабинет'])
+    await pause(350)
+  }
+  main = new WebView()
+  let prepared = false
+  const paths = first ? ['/', '/progress'] : ['/progress', '/']
+  for (const path of paths) {
+    try {
+      stage = '05 · загрузка lk.msal.ru'
+      await bounded(main.loadURL(portal + path))
+      stage = '06 · проверка страницы входа'
+      if (await bounded(loginNeeded(), 8000)) await showPortal(first)
+      else if (path === '/') await bounded(main.loadURL(portal + '/progress'))
+      prepared = true
+      break
+    } catch (_) {
+      if (path === paths[0] &amp;&amp; (stage.startsWith('05') || stage.startsWith('06'))) continue
+      await notice('МГЮА · ' + stage, 'Кабинет не загрузился. Откроем сохранённые данные. Повторить загрузку можно в разделе «Учёба» → «Подключение».')
+      break
+    }
+  }
+  await openInterface()
+  readJournal = [
+    "(function(){\n'use strict';\nif(location.origin!=='https://lk.msal.ru')return JSON.stringify({kind:'waiting',messa",
+    "ge:'Ожидание входа на официальный сайт'});\nconst clean=s=&gt;String(s||'').replace(/\\u00a0/g,' ').replace(/\\s+/g,' ",
+    "').trim();\n// Discard the cache on each read. No DOM references survive a navigation.\nconst labels=new WeakMap()",
+    ", rows=new WeakMap();\nfunction text(e){\n if(!e)return '';\n if(!labels.has(e))labels.set(e,clean(e.tagName==='OPT",
+    "ION'?e.textContent:e.innerText));\n return labels.get(e);\n}\nfunction lines(e){\n if(!rows.has(e))rows.set(e,String",
+    "(e.innerText||'').split(/\\n+/).map(clean).filter(Boolean));\n return rows.get(e);\n}\nlet elements;\nconst all=()=&gt;e",
+    "lements ||= [...document.body.querySelectorAll('*')].filter(e=&gt;e.getClientRects().length&amp;&amp;getComputedStyle(e).vi",
+    "sibility!=='hidden'&amp;&amp;!['SCRIPT','STYLE','INPUT','TEXTAREA','SELECT','OPTION'].includes(e.tagName));\nconst unique",
+    "=(a,key)=&gt;[...new Map(a.map(x=&gt;[key(x),x])).values()];\nconst assessment=/(зач[её]т\\s+с\\s+оценкой|дифференцирован",
+    "ный\\s+зач[её]т|зач[её]т|экзамен|семинар)/i;\nconst summary=/(зач[её]т\\s+с\\s+оценкой|дифференцированный\\s+зач[её]т",
+    "|зач[её]т|экзамен|семинар)\\s*[•·●]?\\s*Текущий\\s+результат\\s*:\\s*(\\d+(?:[.,]\\d+)?)\\s*[•·●]?\\s*(не\\s+допущен(?:а)?",
+    "|допущен(?:а)?)/i;\nconst waiting=(message,busy=false)=&gt;JSON.stringify({kind:'waiting',message,busy});\nif(!docume",
+    "nt.body||document.readyState==='loading')return waiting('Загрузка страницы');\nif(document.querySelector('input[t",
+    "ype=password]') || /Вход в личный кабинет/i.test(text(document.body)))return JSON.stringify({kind:'login'});\nif(",
+    "location.pathname.replace(/\\/$/,'')==='/info'){\n const info=document.getElementById('user-info') || document.que",
+    "rySelector('main');\n const label=info &amp;&amp; [...info.querySelectorAll('div,dt,span,th')].find(e=&gt;\n   e.getClientRec",
+    "ts().length &amp;&amp; /^Рейтинг\\s*:?$/i.test(text(e)));\n const value=text(label?.nextElementSibling);\n const match=valu",
+    "e.match(/^(\\d+(?:[.,]\\d+)?)\\s*балл(?:а|ов)?$/i);\n if(match)return JSON.stringify({kind:'rating',value:match[1]})",
+    ";\n return waiting('Ожидание рейтинга');\n}\n// Only synchronization state, no credentials or educational data, is ",
+    "stored on the site.\nconst semesterKey='ippu.semester.sync47';\nconst readState=()=&gt;{try{return JSON.parse(session",
+    "Storage.getItem(semesterKey)||'null')}catch(_){return window.__ippuSem47||null}};\nconst putState=v=&gt;{window.__ip",
+    "puSem47=v;try{if(v)sessionStorage.setItem(semesterKey,JSON.stringify(v));else sessionStorage.removeItem(semester",
+    "Key)}catch(_){}};\nconst exactSem=(e,n)=&gt;new RegExp('^'+n+'(?:\\\\s*[-–]?\\\\s*(?:й|ый))?\\\\s*семестр\\\\s*[⌄▼▾›]?$','i'",
+    ").test(text(e));\nconst numberSem=(e,n)=&gt;new RegExp('^'+n+'(?:\\\\s*[-–]?\\\\s*(?:й|ый))?\\\\s*$','i').test(text(e));\nc",
+    "onst periodRx=/Журнал\\s+успеваемости\\s+за\\s*(\\d+)\\s*курс\\s*[⌄▼▾›]?\\s*(\\d+)\\s*семестр/i;\nfunction headingText47(e",
+    "){let t=text(e);if(!e)return t;for(const sel of e.querySelectorAll('select')){const full=clean(sel.innerText),ch",
+    "osen=clean(sel.selectedOptions[0]?.textContent);if(full&amp;&amp;chosen)t=t.replace(full,chosen);}return t;}\nfunction he",
+    "ading47(){return all().filter(e=&gt;/Журнал\\s+успеваемости/i.test(text(e))&amp;&amp;periodRx.test(headingText47(e))).sort((",
+    "a,b)=&gt;text(a).length-text(b).length)[0]||null;}\nfunction semesterAnchor47(current){\n const h=heading47();if(!h)r",
+    "eturn null;\n const els=[...h.querySelectorAll('*'),h].filter(e=&gt;e.getClientRects().length);\n const selects=[...h",
+    ".querySelectorAll('select')].filter(e=&gt;e.getClientRects().length);if(selects.length){const sel=selects.find(e=&gt;/",
+    "семестр|semester/i.test([e.name,e.id,e.getAttribute('aria-label'),...Array.from(e.options).map(o=&gt;o.textContent)",
+    "].join(' ')))||(selects.length&gt;=2?selects[selects.length-1]:null);if(sel)return sel;}\n const explicit=els.filter",
+    "(e=&gt;exactSem(e,current)&amp;&amp;![...e.children].some(c=&gt;exactSem(c,current)));\n if(explicit.length)return explicit[exp",
+    "licit.length-1];\n const numeric=els.filter(e=&gt;numberSem(e,current)&amp;&amp;![...e.children].some(c=&gt;numberSem(c,current",
+    ")));\n // When course and semester are both \"1\", the semester control is the last one in the heading.\n return num",
+    "eric[numeric.length-1]||null;\n}\nfunction control47(e,heading){let a=e;for(let i=0;i&lt;4&amp;&amp;a&amp;&amp;a!==heading;i++,a=a.pa",
+    "rentElement){if(a.matches('button,[role=button],[role=combobox],[aria-haspopup],select')||getComputedStyle(a).cu",
+    "rsor==='pointer')return a;}return e;}\nfunction chooseOption47(st){\n const target=st.target,anchor=st.anchor;if(!",
+    "anchor||!window.__ippuBefore47)return false;\n const candidates=all().filter(e=&gt;(exactSem(e,target)||numberSem(e,",
+    "target))&amp;&amp;![...e.children].some(c=&gt;exactSem(c,target)||numberSem(c,target)));\n const eligible=[];for(const e of ",
+    "candidates){\n  if(window.__ippuBefore47?.has(e))continue;\n  const h=heading47();if(h&amp;&amp;h.contains(e)&amp;&amp;!e.closest(",
+    "'[role=option],[role=menuitem],[role=listbox],ul,li')){\n    // Newly displayed items inside a custom dropdown ma",
+    "y still live in the heading, but exclude the course control.\n    const r=e.getBoundingClientRect();if(r.top&lt;anch",
+    "or.bottom-3)continue;\n  }\n  const r=e.getBoundingClientRect(),dx=Math.abs((r.left+r.right)/2-anchor.x),dy=Math.m",
+    "ax(0,anchor.top-r.bottom,r.top-anchor.bottom);\n  const menu=e.closest('[role=option],[role=menuitem],[role=listb",
+    "ox],li,[class*=dropdown],[class*=menu],[class*=option],[class*=select]');\n  if(dx&gt;250||dy&gt;270||(!menu&amp;&amp;!exactSem",
+    "(e,target)&amp;&amp;dx&gt;120))continue;\n  const a=e.closest('button,[role=option],[role=menuitem],li,[role=button],a')||e;",
+    "\n  if(a.href&amp;&amp;new URL(a.href,location.href).origin!==location.origin)continue;\n  if(a.closest('form')&amp;&amp;!a.closes",
+    "t('[role=listbox]')&amp;&amp;a.matches('button[type=submit]'))continue;\n  eligible.push({a,rank:dx+dy+(menu?0:60)+(exact",
+    "Sem(e,target)?0:10)});\n }\n eligible.sort((a,b)=&gt;a.rank-b.rank);\n if(!eligible.length)return false;\n eligible[0].",
+    "a.click();return true;\n}\nfunction selectSemester47(current,st){\n const h=heading47(),e=semesterAnchor47(current)",
+    ";\n if(st.menuOpen&amp;&amp;!window.__ippuBefore47){st.menuOpen=false;}\n if(st.menuOpen){if(chooseOption47(st)){st.menuOp",
+    "en=false;st.clicked=Date.now();return 'selected';}if(Date.now()-st.opened&lt;6500)return 'menu-wait';st.menuOpen=fa",
+    "lse;return 'manual';}\n if(!h||!e)return 'not-found';\n const ctl=control47(e,h);\n for(const sel of h.querySelecto",
+    "rAll('select')){\n  if(!sel.getClientRects().length)continue;\n  const opts=[...sel.options];const cur=opts[sel.se",
+    "lectedIndex],next=opts.find(o=&gt;exactSem(o,st.target)||numberSem(o,st.target));\n  const specific=opts.some(o=&gt;/се",
+    "местр/i.test(text(o)||o.textContent))||/семестр|semester/i.test([sel.name,sel.id,sel.getAttribute('aria-label')]",
+    ".join(' '))||sel===ctl;\n  if(specific&amp;&amp;cur&amp;&amp;next&amp;&amp;(exactSem(cur,current)||numberSem(cur,current))){sel.value=nex",
+    "t.value;sel.dispatchEvent(new Event('input',{bubbles:true}));sel.dispatchEvent(new Event('change',{bubbles:true}",
+    "));st.clicked=Date.now();return 'selected';}\n }\n const r=ctl.getBoundingClientRect();st.anchor={x:(r.left+r.righ",
+    "t)/2,top:r.top,bottom:r.bottom};window.__ippuBefore47=new WeakSet(all());st.menuOpen=true;st.opened=Date.now();c",
+    "tl.click();return 'opened';\n}\n// Read-only accordion traversal, limited to identified journal headers.\nconst mod",
+    "uleRx=/^(?:БМ|М|Блок\\s*модул[ья]|Базовый\\s+модуль|Модуль)\\s*\\d+(?:[.\\-]\\d+)?(?:\\s|$)/i;\nconst moduleSummary=/Тек",
+    "ущий\\s+результат\\s*:\\s*(\\d+(?:[.,]\\d+)?)\\s*[•·●]?\\s*(?:Результат\\s+ликвидации\\s+задолженности\\s*:\\s*(\\d+(?:[.,]\\",
+    "d+)?)\\s*[•·●]?\\s*)?(не\\s+допущен(?:а)?|допущен(?:а)?)/i;\nconst detailLabel=/Текущий результат по дисциплине|Прим",
+    "ечание|Результат ликвидации задолженности|Текущий результат по модулю|Баллы за пропущенные занятия/i;\nconst stat",
+    "us49=s=&gt;/^не\\s+допущ/i.test(s)?'Не допущен':'Допущен';\nconst visible49=e=&gt;!!e?.getClientRects().length&amp;&amp;getCompu",
+    "tedStyle(e).visibility!=='hidden';\nconst count49=(e,re)=&gt;[...text(e).matchAll(new RegExp(re.source,'gi'))].lengt",
+    "h;\nfunction card49(header,re){let card=header;for(let i=0;i&lt;7&amp;&amp;card.parentElement&amp;&amp;card.parentElement!==document",
+    ".body;i++){const p=card.parentElement;if(p.matches('main,[role=main],form,nav')||p.querySelector('h1,h2')||text(",
+    "p).length&gt;65000||count49(p,re)!==1)break;card=p;}return card;}\nfunction toggle49(header,card,re){\n let chain=[];",
+    "for(let e=header,i=0;e&amp;&amp;i&lt;5;i++,e=e.parentElement){if(e===card&amp;&amp;detailLabel.test(text(e).replace(moduleSummary,'",
+    "')))break;chain.push(e);if(e===card)break;}\n // Only elements inside the known header. Do not submit forms or fo",
+    "llow links.\n const safe=e=&gt;visible49(e)&amp;&amp;!e.closest('a[href],form')&amp;&amp;!e.matches('input,select,button[type=submit",
+    "],button[type=reset]')&amp;&amp;e.getAttribute('aria-expanded')!=='true';\n for(const e of chain){const candidates=[e,...",
+    "e.querySelectorAll('[aria-expanded=false],summary,[role=button],button,[class*=header],[class*=Header],[class*=t",
+    "oggle],[class*=accordion],[class*=collapse],[class*=chevron],[class*=arrow]')];for(const c of candidates){if(!sa",
+    "fe(c)||text(c).length&gt;900)continue;if(c.matches('summary,[aria-expanded=false]')||c.matches('button,[role=button",
+    "]')&amp;&amp;re.test(text(c))||re.test(text(c))&amp;&amp;/header|toggle|accordion|collapse/i.test(String(c.className))||getCompu",
+    "tedStyle(c).cursor==='pointer'&amp;&amp;re.test(text(c)))return c;}}\n // Sites often use an unlabelled div header with a",
+    " chevron.\n for(const e of chain){if(!safe(e)||!re.test(text(e))||text(e).length&gt;900)continue;if(e.querySelector(",
+    "'svg,[class*=chevron],[class*=arrow],i[class*=angle]')||e.onclick)return e;}\n return null;\n}\nfunction value49(v,",
+    "label){for(let i=0;i&lt;v.length;i++){let m=v[i].match(label);if(!m)continue;let tail=clean(v[i].slice(m.index+m[0]",
+    ".length)).replace(/^[:•\\s]+/,'');if(/^\\d+(?:[.,]\\d+)?$/.test(tail))return tail.replace(',','.');if(!tail&amp;&amp;/^\\d+(",
+    "?:[.,]\\d+)?$/.test(v[i+1]||''))return v[i+1].replace(',','.');}return '';}\nfunction note49(v){for(let i=0;i&lt;v.le",
+    "ngth;i++){const m=v[i].match(/^Примечание\\s*:?\\s*(.*)$/i);if(!m)continue;const n=m[1]||v[i+1]||'';if(n&amp;&amp;!detailL",
+    "abel.test(n)&amp;&amp;!moduleRx.test(n))return n.slice(0,1000);}return '';}\nfunction lessons49(card,name,period,module='",
+    "'){\n const result=[];\n for(const node of card.querySelectorAll('*')){\n  if(!visible49(node))continue;\n  // A les",
+    "son has a date, an optional teacher line and a mark or absence.\n  const v=lines(node);\n  if(v.length&lt;2 || v.leng",
+    "th&gt;3)continue;\n  const date=v[0].match(/^(\\d{1,2})\\.(\\d{1,2})\\.(20\\d{2})$/);\n  const value=v[v.length-1];\n  if(!",
+    "date || !/^(?:\\d+(?:[.,]\\d+)?|пропуск)$/i.test(value))continue;\n  const teacher=v.length===3?v[1]:'';\n  if(teach",
+    "er.length&gt;160 || /^\\d{1,2}\\.\\d{1,2}\\.\\d{4}$/.test(teacher))continue;\n  let topic='';\n  for(let p=node.parentElem",
+    "ent,i=0;p&amp;&amp;p!==card&amp;&amp;i&lt;5;p=p.parentElement,i++){\n   const a=lines(p);\n   if(a.indexOf(v[0])&lt;=0)continue;\n   cons",
+    "t title=a[0];\n   if(title.length&lt;350 &amp;&amp; !moduleRx.test(title) &amp;&amp; !detailLabel.test(title) &amp;&amp;\n      !/^\\d|Текущий",
+    " результат/i.test(title) &amp;&amp; !summary.test(title)){\n    topic=title.replace(/\\s*[•·]\\s*(?:не\\s+)?допущен(?:а)?\\s*",
+    "$/i,'');\n    break;\n   }\n  }\n  result.push({subject:name,value:value.replace(',','.'),period,\n    date:[date[3],",
+    "date[2].padStart(2,'0'),date[1].padStart(2,'0')].join('-'),\n    type:teacher?'Занятие · '+teacher:'Занятие',modu",
+    "le,topic});\n }\n return unique(result,x=&gt;[x.date,x.value,x.type,x.module,x.topic].join('|'));\n}\nfunction modules4",
+    "9(card){\n const out=[];\n const buttons=card.querySelectorAll('button[type=button],[role=button]');\n for(const bu",
+    "tton of buttons){\n  const label=text(button);\n  if(!visible49(button) || summary.test(label))continue;\n  const m",
+    "=label.match(moduleSummary);\n  if(!m || !m.index)continue;\n  const title=clean(label.slice(0,m.index)).replace(/",
+    "[•·●]\\s*$/,'').trim();\n  if(!title || title.length&gt;180 || (!moduleRx.test(title) &amp;&amp; !m[2]))continue;\n  const par",
+    "ent=button.parentElement;\n  const body=parent!==card &amp;&amp; count49(parent,moduleSummary)===1?parent:button;\n  out.p",
+    "ush({title,m,e:button,body});\n }\n if(out.length)return unique(out,x=&gt;x.title);\n // Older pages use non-button ac",
+    "cordion headings.\n for(const leaf of card.querySelectorAll('*')){\n  if(!visible49(leaf)||!moduleSummary.test(tex",
+    "t(leaf))||\n     [...leaf.children].some(c=&gt;moduleSummary.test(text(c))))continue;\n  for(let e=leaf,i=0;e&amp;&amp;e!==ca",
+    "rd&amp;&amp;i&lt;7;e=e.parentElement,i++){\n   const m=text(e).match(moduleSummary);\n   if(!m||!m.index)continue;\n   const t",
+    "itle=clean(text(e).slice(0,m.index));\n   if(!moduleRx.test(title)||title.length&gt;180)continue;\n   let body=e;\n   ",
+    "while(body.parentElement &amp;&amp; body.parentElement!==card){\n    const parent=body.parentElement;\n    if(count49(pare",
+    "nt,moduleSummary)!==1 || count49(parent,summary)&gt;0)break;\n    body=parent;\n   }\n   out.push({title,m,e,body});\n ",
+    "  break;\n  }\n }\n return unique(out,x=&gt;x.title);\n}\nfunction gather49(records,period,sig,allow){\n let state=window",
+    ".__ippuDetail49;if(!state||state.period!==period||state.sig!==sig)state=window.__ippuDetail49={period,sig,subjec",
+    "ts:{},attempts:{},started:Date.now(),lastClick:0};\n const now=Date.now(),within=allow&amp;&amp;now-state.started&lt;120000;",
+    "let actions=[];\n for(const rec of records){const {name,e}=rec,card=card49(e,summary),v=lines(card),prior=state.s",
+    "ubjects[name]||{note:'',bars:'',modules:[],grades:[],expanded:false};const mods=modules49(card);const expanded=v",
+    ".some(t=&gt;/Текущий результат по дисциплине|^Примечание/i.test(t))||mods.length&gt;0;\n  if(expanded){prior.expanded=t",
+    "rue;prior.note=note49(v);prior.bars=value49(v,/Текущий результат по дисциплине(?:\\s*\\(для БАРС\\))?/i);\n   for(co",
+    "nst {title,m,e:header,body} of mods){let old=prior.modules.find(x=&gt;x.title===title)||{title,grades:[]};let ls=li",
+    "nes(body);const lessons=lessons49(body,name,period,title);const open=ls.some(t=&gt;/^Баллы за пропущенные занятия|^",
+    "Текущий результат по модулю/i.test(t))||lessons.length&gt;0;const mod={...old,title,current:m[1].replace(',','.'),d",
+    "ebt:(m[2]||'').replace(',','.'),admission:status49(m[3]),expanded:!!old.expanded||open};if(open){mod.missed=valu",
+    "e49(ls,/^Баллы за пропущенные занятия/i);mod.result=value49(ls,/^Текущий результат по модулю/i);mod.grades=lesso",
+    "ns;}prior.modules=prior.modules.filter(x=&gt;x.title!==title).concat(mod);if(!open&amp;&amp;!old.expanded){const btn=toggle",
+    "49(header,body,moduleSummary);if(btn)actions.push({key:name+'|'+title,subject:name,module:title,btn});}}\n   if(!",
+    "mods.length)prior.grades=lessons49(card,name,period);\n  }else if(!prior.expanded){const btn=toggle49(e,card,summ",
+    "ary);if(btn)actions.push({key:name,subject:name,btn});}\n  // Reopen an exclusive subject accordion if its module",
+    " still needs reading.\n  if(!expanded&amp;&amp;prior.expanded&amp;&amp;prior.modules.some(m=&gt;!m.expanded&amp;&amp;!state.attempts[name+'|",
+    "'+m.title])){const btn=toggle49(e,card,summary);if(btn)actions.push({key:name+'|reopen',subject:name,btn});}\n  s",
+    "tate.subjects[name]=prior;\n }\n // Give an opening panel time to render. Never toggle the same slow panel immedia",
+    "tely.\n if(within){\n  if(state.pending){\n   const {subject,module}=state.pending;\n   const detail=state.subjects[",
+    "subject];\n   const ready=module ? detail?.modules.some(m=&gt;m.title===module &amp;&amp; m.expanded) : detail?.expanded;\n  ",
+    " if(!ready &amp;&amp; now-state.lastClick&lt;1300)return {waiting:true};\n   state.pending=null;\n  }\n  const next=actions.fi",
+    "nd(a=&gt;!state.attempts[a.key]) ||\n             actions.find(a=&gt;state.attempts[a.key]===1);\n  if(next){\n   state.a",
+    "ttempts[next.key]=(state.attempts[next.key]||0)+1;\n   state.lastClick=now;\n   state.pending={subject:next.subjec",
+    "t,module:next.module};\n   next.btn.click();\n   return {waiting:true};\n  }\n  if(state.lastClick&amp;&amp;now-state.lastCl",
+    "ick&lt;320)return {waiting:true};\n }\n return {subjects:state.subjects,partial:Object.values(state.subjects).some(x=",
+    "&gt;!x.expanded||x.modules.some(m=&gt;!m.expanded))};\n}\n\nconst path=location.pathname.replace(/\\/$/,'');\nif(path==='/p",
+    "rogress'){\n const heading=heading47();const periodMatch=headingText47(heading).match(periodRx);\n if(!periodMatch",
+    "){const st=readState();if(st?.menuOpen&amp;&amp;chooseOption47(st)){st.menuOpen=false;st.clicked=Date.now();putState(st)",
+    ";}return waiting('Ожидание журнала / выбора семестра');}\n if (!window.__mguaJournal) { window.__mguaJournal=true",
+    "; if (!readState()?.firstSaved) putState(null); }\n const period=`${periodMatch[1]} курс, ${periodMatch[2]} семес",
+    "тр`,subjects=[],admissions=[],grades=[],records=[];const course=Number(periodMatch[1]),sem=Number(periodMatch[2]",
+    ");\n for(const leaf of all().filter(e=&gt;summary.test(text(e))&amp;&amp;![...e.children].some(c=&gt;summary.test(text(c))))){\n",
+    "  let found=null;for(let e=leaf,i=0;e&amp;&amp;e!==document.body&amp;&amp;i&lt;9;e=e.parentElement,i++){\n   const s=text(e),m=s.mat",
+    "ch(summary);if(!m||m.index===0)continue;let name=clean(s.slice(0,m.index)).replace(/[@⌄▼▾›•·]+\\s*$/,'').trim();\n",
+    "   if(!name||name.length&gt;210||/Журнал успеваемости|Личный кабинет|Текущий результат|Результат ликвидации|^М\\d|^М",
+    "одуль/i.test(name))continue;\n   found={name,m,e};break;\n  }\n  if(!found)continue;const {name,m,e}=found;\n  const",
+    " status=m[3].toLowerCase().startsWith('не')?'Не допущен':'Допущен';\n  subjects.push({name,period,type:m[1],curre",
+    "nt:m[2].replace(',','.'),admission:status});admissions.push({subject:name,status,period,note:`${m[1]} · Текущий ",
+    "результат: ${m[2]}`});\n  records.push({name,e});\n  const detail=card49(e,summary);\n  const f=text(detail).match(",
+    "/(?:Итоговая\\s+оценка|Оценка\\s+за\\s+(?:экзамен|зач[её]т))\\s*:\\s*([2-5])(?:\\s|$|[•·])/i);if(f)grades.push({subjec",
+    "t:name,value:f[1],period,type:'Итоговая оценка'});\n  grades.push(...lessons49(detail,name,period));\n }\n const su",
+    "bj=unique(subjects,x=&gt;x.name);if(!subj.length){\n  if(!window.__journalOpened){window.__journalOpened=true;return",
+    " JSON.stringify({kind:'journal'});}\n  return waiting('Журнал открыт, но карточки пока не распознаны');\n }\n const",
+    " now=Date.now(),sig=JSON.stringify(subj.map(x=&gt;[x.name,x.current,x.admission]).sort());let st=readState();\n // D",
+    "o not expand stale journal cards immediately after a semester switch.\n if(st?.firstSaved&amp;&amp;sem===st.target&amp;&amp;sig==",
+    "=st.firstSig){\n  if(now-st.started&lt;12000)return waiting('Ожидание обновления карточек другого семестра');\n  putS",
+    "tate(null);\n  return JSON.stringify({kind:'progress',missing:period,data:{subjects:[]}});\n }\n if((!st?.firstSave",
+    "d || sem===st.target) &amp;&amp; window.__previewPeriod!==period){\n  window.__previewPeriod=period;\n  return JSON.string",
+    "ify({kind:'journal',period,preview:true,\n   data:{subjects:subj,admissions:unique(admissions,x=&gt;x.subject),grade",
+    "s:[]}});\n }\n let detailResult={subjects:{},partial:true};\n if(!st?.firstSaved||sem===st.target){detailResult=gat",
+    "her49(records,period,sig,true);if(detailResult.waiting)return waiting('Автоматически открываю дисциплины и модул",
+    "и за '+period+'…',true);}\n for(const x of subj){const d=detailResult.subjects[x.name];if(!d)continue;x.detail49=",
+    "JSON.stringify(d);if(d.note)admissions.find(a=&gt;a.subject===x.name).note=d.note;const extra=[...d.grades,...d.mod",
+    "ules.flatMap(m=&gt;m.grades||[])];if(extra.length){const keys=new Set(extra.map(g=&gt;[g.date,g.value,g.type].join('|'",
+    ")));for(let i=grades.length-1;i&gt;=0;i--)if(grades[i].subject===x.name&amp;&amp;keys.has([grades[i].date,grades[i].value,g",
+    "rades[i].type].join('|')))grades.splice(i,1);grades.push(...extra);}}\n const snapshot={kind:'progress',period,de",
+    "tailsPartial:detailResult.partial,data:{subjects:subj,admissions:unique(admissions,x=&gt;x.subject),grades:unique(g",
+    "rades,x=&gt;[x.subject,x.date,x.value,x.type,x.module,x.topic].join('|'))}};\n if(!st||st.course!==course||(!st.firs",
+    "tSaved&amp;&amp;sem!==st.first)||now-st.started&gt;600000){st={course,first:sem,target:sem%2===0?sem-1:sem+1,started:now,la",
+    "stAction:0,firstSig:sig,initialAt:now};putState(st);return waiting('Проверка загрузки журнала за '+period);}\n if",
+    "(!st.firstSaved&amp;&amp;sem===st.first){if(sig!==st.firstSig){st.firstSig=sig;st.initialAt=now;putState(st);return wait",
+    "ing('Обновление карточек за '+period);}if(now-st.initialAt&lt;220)return waiting('Проверка карточек за '+period);st",
+    ".firstSaved=true;st.started=now;putState(st);return JSON.stringify({...snapshot,kind:'partial',message:'Получен ",
+    "'+period+'. Загружается другой семестр…'});}\n if(sem===st.target){\n  if(!st.arrived||st.lastSig!==sig){st.arrive",
+    "d=now;st.lastSig=sig;putState(st);return waiting('Ожидание загрузки карточек за '+period);}\n  if(now-st.arrived&lt;",
+    "350)return waiting('Загрузка данных за '+period);\n  putState(null);\n  return JSON.stringify({...snapshot,message",
+    ":'Получен '+period+'. Оба семестра получены.'});\n }\n if(sem!==st.first)return waiting('Выбран другой учебный пер",
+    "иод. Ожидание нужного семестра.');\n if(st.arrived){st.arrived=0;st.lastSig='';putState(st);}\n if(now-st.started&gt;",
+    "45000||st.manual){putState(null);return JSON.stringify({kind:'progress',missing:st.target+' семестр',message:'Не",
+    " удалось автоматически открыть '+st.target+' семестр. Следующая синхронизация повторит попытку.',data:{subjects:",
+    "[]}});}\n if(now-st.lastAction&gt;180&amp;&amp;(!st.clicked||now-st.clicked&gt;3500)){\n  st.lastAction=now;const result=selectS",
+    "emester47(sem,st);if(result==='manual'||result==='not-found')st.manual=true;putState(st);\n }\n return waiting('Пе",
+    "реключение на '+st.target+' семестр',st.menuOpen);\n}\nif(path==='/schedule'){putState(null);window.__ippuDetail49",
+    "=null;\n if(!/Расписание занятий/i.test(text(document.body)))return waiting('Ожидание расписания');\n const months",
+    "=['января','февраля','марта','апреля','мая','июня','июля','августа','сентября','октября','ноября','декабря'];\n c",
+    "onst dr=new RegExp('(?:^|\\\\s)(\\\\d{1,2})\\\\s+('+months.join('|')+')\\\\s+(20\\\\d{2})(?:\\\\s|$)','i'),tr=/\\b(?:[01]\\d|2",
+    "[0-3]):[0-5]\\d\\b/g,els=all();const cx=e=&gt;{let r=e.getBoundingClientRect();return (r.left+r.right)/2};let headers",
+    "=[];\n for(const e of els){const s=text(e),m=s.match(dr);if(!m||s.length&gt;75||[...e.children].some(c=&gt;dr.test(text",
+    "(c))))continue;headers.push({date:`${m[3]}-${String(months.indexOf(m[2].toLowerCase())+1).padStart(2,'0')}-${m[1",
+    "].padStart(2,'0')}`,x:cx(e),y:e.getBoundingClientRect().bottom});}\n headers=unique(headers,x=&gt;x.date);if(!header",
+    "s.length)return waiting('Даты расписания пока не распознаны');\n const rows=[];for(const leaf of els.filter(e=&gt;/^",
+    "\\d{2}:\\d{2}$/.test(text(e))&amp;&amp;![...e.children].some(c=&gt;/^\\d{2}:\\d{2}$/.test(text(c))))){\n  for(let e=leaf,i=0;e&amp;&amp;",
+    "e!==document.body&amp;&amp;i&lt;9;e=e.parentElement,i++){\n   const s=text(e),t=s.match(tr)||[];if(t.length&gt;2||s.length&gt;700)",
+    "break;if(t.length!==2)continue;\n   const l=lines(e),ri=l.findIndex(x=&gt;/(?:Ауд\\s*№?|аудитори[яи]|корпус)/i.test(x",
+    "));if(ri&lt;1)continue;\n   const before=l.slice(0,ri).map(x=&gt;x.replace(tr,'').trim()).filter(Boolean);let type='',s",
+    "ub=[];for(const v of before){if(!type&amp;&amp;/^(практическ|лекци|семинар|лаборатор|экзамен|консультаци)/i.test(v)){typ",
+    "e=v;continue;}sub.push(v);}\n   const subject=sub.join(' ');if(!subject||subject.length&gt;230)continue;\n   const ne",
+    "arest=headers.filter(h=&gt;h.y&lt;=e.getBoundingClientRect().top+16).sort((a,b)=&gt;Math.abs(a.x-cx(e))-Math.abs(b.x-cx(e",
+    ")))[0];if(!nearest)continue;\n   rows.push({date:nearest.date,time:t.join('–'),subject,type,room:l[ri],teacher:l.",
+    "slice(ri+1).filter(x=&gt;!/^Подгруппа/i.test(x)).join(' ')});break;\n  }\n }\n const schedule=unique(rows,x=&gt;[x.date,x",
+    ".time,x.subject,x.room,x.teacher].join('|'));\n if(!schedule.length)return waiting('Расписание открыто, но заняти",
+    "я не распознаны; пустой снимок не заменяет прежние данные');\n return JSON.stringify({kind:'schedule',period:head",
+    "ers.map(h=&gt;h.date).sort().join(','),data:{schedule}});\n}\n// After login the dashboard exposes the personal navig",
+    "ation; do not interact with credentials or forms.\nif(/Личный кабинет/i.test(text(document.body))&amp;&amp;(/Новости|Журн",
+    "ал успеваемости|Мероприятия/i.test(text(document.body))))return JSON.stringify({kind:'dashboard'});\nreturn waiti",
+    "ng('Ожидание авторизации');\n})()\n"
+  ].join('')
+  extra = new WebView()
+  stage = '09 · подключение интерфейса'
+  if (!await bounded(run("window.connectMguaPhone()"), 4000)) {
+    throw new Error('Обнови страницу МГЮА и запусти команду снова.')
+  }
+  if (first &amp;&amp; prepared &amp;&amp; marker) {
+    try { files.writeString(marker, '1') } catch (_) {}
+  }
+
+  const destinations = {
+    progress: [main, '/progress'], schedule: [main, '/schedule'], profile: [main, '/info'],
+    parallel: [extra, '/schedule'], info: [extra, '/info']
+  }
+  const failed = new Set()
+  let closed = false
+  stage = '10 · открытие приложения'
+  const visible = app.present(false).then(() =&gt; { closed = true })
+  while (!closed) {
+    stage = '11 · обновление данных'
+    // The UI can request only known university views. No arbitrary URL or code is accepted.
+    const batch = await Promise.race([visible, app.evaluateJavaScript(
+      'if (' + guard + ' &amp;&amp; window.mguaNext) { window.mguaNext(completion) } else { completion(null) }', true
+    )])
+    if (closed || !Array.isArray(batch)) break
+    for (const command of batch) {
+      if (closed) break
+      if (command === 'login') {
+        try {
+          await bounded(main.loadURL(portal + '/progress'))
+          await showPortal()
+          failed.delete(main)
+        } catch (_) {
+          await run('window.campusClosed()')
+        }
+        continue
+      }
+      if (Object.prototype.hasOwnProperty.call(destinations, command)) {
+        if (command === 'progress' &amp;&amp; prepared) {
+          prepared = false
+          continue
+        }
+        const [page, path] = destinations[command]
+        failed.add(page)
+        try {
+          await bounded(page.loadURL(portal + path))
+          failed.delete(page)
+        } catch (_) {
+          if (command === 'progress') await run("stopSync('Личный кабинет недоступен. Проверь интернет и повтори обновление.')")
+        }
+        continue
+      }
+      const read = /^(read|timetable):(\d+)$/.exec(command)
+      if (!read) continue
+      const page = read[1] === 'read' ? main : extra
+      let payload = null
+      try {
+        if (!failed.has(page)) payload = await bounded(page.evaluateJavaScript(readJournal, false), 3500)
+      } catch (_) { /* The university page may still be navigating. */ }
+      if (!closed) await run('window.campusResult(' + Number(read[2]) + ',' + JSON.stringify(payload) + ')')
+    }
+  }
+  await visible
+}
+
+try {
+  await launch()
+} catch (error) {
+  const reason = error &amp;&amp; error.message === 'timeout' ? 'Время ожидания истекло.' : 'Не удалось завершить этот шаг.'
+  await notice('MGUA3 · ' + stage, reason + ' Запусти команду снова. Если ошибка повторится, сообщи номер шага из заголовка.')
+}
+}
+await launchMgua()
+Script.complete()
+</textarea></details>
+<footer>Команда открывает личный кабинет университета и показывает журнал, рейтинг и расписание внутри Scriptable. Пароль вводится только на сайте университета.</footer>
+</main>
+<script>
+const code=document.querySelector('#code'),statusLine=document.querySelector('#status');
+document.querySelector('#copy').onclick=async()=>{
+  try{
+    await navigator.clipboard.writeText(code.value);
+    statusLine.textContent='Код скопирован. Теперь открой Scriptable.';
+  }catch(e){
+    document.querySelector('#source').open=true;
+    code.focus();code.select();code.setSelectionRange(0,code.value.length);
+    statusLine.textContent='Выбери «Скопировать» в меню выделенного текста внизу страницы.';
+    code.scrollIntoView({block:'center'});
+  }
+};
+</script>
+</body>
+</html>
