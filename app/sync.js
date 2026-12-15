@@ -1,13 +1,14 @@
-// Only this app page can request navigation. The university WebView has no native bridge.
+// Only the local page can request navigation. Neither remote page has a native bridge.
 const campusHost = window.MguaHost || window.chrome?.webview;
 const syncInterval = 15 * 60 * 1000;
+const journalTask = {command:'read'};
+const scheduleTask = {command:'timetable'};
 let syncActive = false;
 let syncStarted = 0;
-let syncTimer;
-let syncStage;
 let syncInteractive = false;
-let syncGeneration = 0;
-let loginChecks = 0;
+let requestNumber = 0;
+let scheduleStarted = false;
+let scheduleFallback = false;
 
 function hostCommand(action) {
   campusHost?.postMessage(action);
@@ -17,75 +18,136 @@ function syncStatus(message) {
   const line = document.getElementById('sync-status');
   if (line) line.textContent = message;
 }
+function cancelRead(task) {
+  clearTimeout(task.timer);
+  task.id = null;
+}
 function stopSync(message) {
-  clearTimeout(syncTimer);
+  cancelRead(journalTask);
+  cancelRead(scheduleTask);
   syncActive = false;
-  syncGeneration++;
   hostCommand('close');
   syncStatus(message);
 }
-function awaitJournal() {
-  clearTimeout(syncTimer);
-  if (!syncActive) return;
-  if (Date.now() - syncStarted > 7 * 60 * 1000) {
-    stopSync('Проверка завершена. Повторить её можно в разделе «Подключение».');
-    return;
-  }
-  syncTimer = setTimeout(() => {
-    hostCommand('read:' + syncGeneration);
-    syncTimer = setTimeout(awaitJournal, 9000);
-  }, 1550);
+function queueRead(task, delay) {
+  cancelRead(task);
+  if (!syncActive || task.done) return;
+  task.timer = setTimeout(() => {
+    if (Date.now() - syncStarted > 7 * 60 * 1000) {
+      stopSync('Проверка завершена. Повторить её можно в разделе «Подключение».');
+      return;
+    }
+    task.id = ++requestNumber;
+    task.timer = setTimeout(() => queueRead(task, 150), 4000);
+    const command = task === scheduleTask && scheduleFallback ? 'read' : task.command;
+    hostCommand(command + ':' + task.id);
+  }, delay);
 }
 function beginSync(interactive = false) {
   if (!campusHost || (syncActive && !interactive)) return;
-  syncGeneration++;
+  if (syncActive) stopSync('');
+  for (const task of [journalTask,scheduleTask]) {
+    task.done = false;
+    task.received = false;
+    task.waits = 0;
+  }
   syncInteractive = interactive;
-  loginChecks = 0;
+  scheduleStarted = false;
+  scheduleFallback = false;
   syncActive = true;
   syncStarted = Date.now();
-  syncStage = 'progress';
-  syncStatus(interactive ? 'Войди на сайте МГЮА.' : 'Обновляем журнал…');
+  syncStatus(interactive ? 'Войди на сайте МГЮА.' : 'Обновляем журнал и расписание…');
   hostCommand(interactive ? 'login' : 'progress');
-  awaitJournal();
+  queueRead(journalTask, 120);
+}
+function startSchedule() {
+  if (scheduleStarted) return;
+  scheduleStarted = true;
+  scheduleTask.started = Date.now();
+  hostCommand('parallel');
+  queueRead(scheduleTask, 140);
+}
+function completeTask(task) {
+  cancelRead(task);
+  task.done = true;
+  if (!journalTask.done || !scheduleTask.done) return;
+  // Some portals keep authorization in per-tab storage. Retry there once.
+  if (!scheduleTask.received && !scheduleFallback && journalTask.received) {
+    scheduleFallback = true;
+    scheduleTask.done = false;
+    scheduleTask.waits = 0;
+    scheduleTask.started = Date.now();
+    hostCommand('schedule');
+    queueRead(scheduleTask, 140);
+    return;
+  }
+  const message = journalTask.received && scheduleTask.received
+    ? 'Журнал и расписание обновлены.'
+    : journalTask.received ? 'Журнал обновлён. Расписание пока недоступно.'
+    : scheduleTask.received ? 'Расписание обновлено. Журнал пока недоступен.'
+    : 'Не удалось обновить данные. Проверь подключение к МГЮА.';
+  stopSync(message);
 }
 window.campusClosed = () => stopSync('Окно входа закрыто. Можно войти вручную.');
-window.campusResult = (generation, value) => {
-  if (!syncActive || generation !== syncGeneration) return;
-  clearTimeout(syncTimer);
+window.campusResult = (id, value) => {
+  const task = id === journalTask.id ? journalTask : id === scheduleTask.id ? scheduleTask : null;
+  if (!syncActive || !task || task.done) return;
+  cancelRead(task);
   let snapshot;
   try { snapshot = JSON.parse(value); } catch (_) {}
   const kind = snapshot?.kind;
-  if (kind === 'login' && !syncInteractive && ++loginChecks >= 3) {
-    stopSync('Сессия завершилась. Войди в МГЮА, чтобы возобновить обновление.');
-    return;
-  }
-  if (kind === 'dashboard' || kind === 'journal' || kind === 'partial' ||
-      kind === 'progress' || kind === 'schedule') {
-    if (syncInteractive) {
-      hostCommand('hide');
-      syncInteractive = false;
-      syncStatus('Вход выполнен. Обновляем журнал…');
+  const elapsed = Date.now() - syncStarted;
+  if (task === scheduleTask) {
+    if (kind === 'schedule') {
+      task.received = acceptCampus45(snapshot);
+      if (view === 'home') render();
+      if (!journalTask.done) syncStatus('Расписание получено. Загружаем оценки…');
+      completeTask(task);
+      return;
     }
-    if (kind === 'dashboard') {
-      hostCommand(syncStage);
-    } else if (kind !== 'journal') {
-      if (!acceptCampus45(snapshot)) syncStatus('Не удалось прочитать часть данных.');
-      if (kind === 'schedule') {
-        if (view === 'home') render();
-        stopSync(nativeStatus45);
+    if (Date.now()-task.started > 18000 || (kind==='login' && task.waits>=5)) {
+      completeTask(task);
+      return;
+    }
+  } else {
+    if (kind === 'login' && !syncInteractive && elapsed >= 4000) {
+      stopSync('Сессия завершилась. Войди в МГЮА, чтобы возобновить обновление.');
+      return;
+    }
+    if (['dashboard','journal','partial','progress'].includes(kind)) {
+      if (syncInteractive) {
+        hostCommand('hide');
+        syncInteractive = false;
+      }
+      startSchedule();
+      task.waits = 0;
+      if (kind === 'dashboard') {
+        hostCommand('progress');
+        queueRead(task, 800);
         return;
       }
-      if (kind === 'progress') {
-        syncStage = 'schedule';
-        hostCommand('schedule');
+      if (snapshot.data?.subjects?.length || snapshot.missing) {
+        const accepted = acceptCampus45({...snapshot,kind:kind==='journal'?'partial':kind});
+        if (accepted && snapshot.data?.subjects?.length) task.received = true;
+        if (kind==='progress') {
+          if (!scheduleTask.done) syncStatus('Журнал получен. Загружаем расписание…');
+          completeTask(task);
+          return;
+        }
       }
+      syncStatus('Загружаем модули и оценки за занятия…');
+      queueRead(task, 70);
+      return;
+    }
+    if (!syncInteractive && elapsed > 12000) startSchedule();
+    if (!syncInteractive && elapsed > 300000) {
+      completeTask(task);
+      return;
     }
   }
-  if (syncStage === 'progress' && !syncInteractive && Date.now() - syncStarted > 300000) {
-    syncStage = 'schedule';
-    hostCommand('schedule');
-  }
-  awaitJournal();
+  if (snapshot?.busy) task.waits = 0;
+  const backoff = Math.min(1250, 120 * Math.pow(1.55, Math.min(task.waits++, 6)));
+  queueRead(task, snapshot?.busy ? 100 : backoff);
 };
 function openCampus45() {
   if (campusHost) beginSync(true);

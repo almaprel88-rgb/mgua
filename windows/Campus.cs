@@ -12,6 +12,7 @@ internal sealed class Campus : Form
     const string Page = "https://mgua.local/index.html";
     readonly WebView2 app = new WebView2 { Dock = DockStyle.Fill };
     readonly WebView2 portal = new WebView2 { Dock = DockStyle.Fill };
+    readonly WebView2 timetable = new WebView2 { Dock = DockStyle.Fill, Visible = false };
     readonly Panel login = new Panel { Dock = DockStyle.Fill, Visible = false };
     readonly string parser;
     readonly string folder;
@@ -39,6 +40,7 @@ internal sealed class Campus : Form
         };
         login.Controls.Add(portal);
         login.Controls.Add(back);
+        Controls.Add(timetable);
         Controls.Add(app);
         Controls.Add(login);
         login.BringToFront();
@@ -50,7 +52,13 @@ internal sealed class Campus : Form
             var profile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"MGUA","WebView");
             var env = await CoreWebView2Environment.CreateAsync(null,profile);
             await app.EnsureCoreWebView2Async(env);
-            await portal.EnsureCoreWebView2Async(env);
+            await System.Threading.Tasks.Task.WhenAll(
+                portal.EnsureCoreWebView2Async(env), timetable.EnsureCoreWebView2Async(env));
+            timetable.CoreWebView2.Settings.IsWebMessageEnabled = false;
+            timetable.CoreWebView2.NewWindowRequested += (s,a) => a.Handled = true;
+            timetable.CoreWebView2.NavigationStarting += (s,a) => {
+                a.Cancel = !a.Uri.StartsWith("https://") && a.Uri != "about:blank";
+            };
             portal.CoreWebView2.Settings.IsWebMessageEnabled = false;
             portal.CoreWebView2.NavigationStarting += (s,a) => {
                 a.Cancel = !a.Uri.StartsWith("https://") && a.Uri != "about:blank";
@@ -77,6 +85,9 @@ internal sealed class Campus : Form
         var remote = portal.CoreWebView2;
         try {
             switch (action) {
+                case "parallel":
+                    timetable.CoreWebView2.Navigate(PortalOrigin+"schedule");
+                    break;
                 case "login":
                     login.Show();
                     remote.Navigate(PortalOrigin+"progress");
@@ -87,11 +98,16 @@ internal sealed class Campus : Form
                     break;
                 case "hide": case "close":
                     login.Hide();
-                    if (action=="close") remote.Navigate("about:blank");
+                    if (action=="close") {
+                        remote.Navigate("about:blank");
+                        timetable.CoreWebView2.Navigate("about:blank");
+                    }
                     break;
                 default:
                     int id;
-                    if (!action.StartsWith("read:") || !int.TryParse(action.Substring(5),out id)) return;
+                    if (action.StartsWith("timetable:")) remote = timetable.CoreWebView2;
+                    else if (!action.StartsWith("read:")) return;
+                    if (!int.TryParse(action.Substring(action.IndexOf(':')+1),out id)) return;
                     var result = remote.Source.StartsWith(PortalOrigin)
                         ? await remote.ExecuteScriptAsync(parser)
                         : "\"{\\\"kind\\\":\\\"login\\\"}\"";

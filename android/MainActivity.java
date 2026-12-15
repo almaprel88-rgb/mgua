@@ -13,7 +13,7 @@ import java.io.*;
 import org.json.*;
 
 public class MainActivity extends Activity {
-    private WebView app, portal;
+    private WebView app, portal, timetable;
     private LinearLayout login;
     private String parser;
     private static final String BASE = "https://lk.msal.ru/";
@@ -52,11 +52,16 @@ public class MainActivity extends Activity {
         back.setOnClickListener(v -> closeLogin());
         login.addView(back);
         portal = browser();
-        portal.setWebViewClient(new WebViewClient() {
+        WebViewClient siteClient = new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView view, String url) {
                 return !url.startsWith("https://");
             }
-        });
+        };
+        portal.setWebViewClient(siteClient);
+        timetable = browser();
+        timetable.setWebViewClient(siteClient);
+        timetable.setVisibility(View.INVISIBLE);
+        root.addView(timetable);
         login.addView(portal,new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,0,1));
         root.addView(login);
         login.setVisibility(View.INVISIBLE);
@@ -88,6 +93,9 @@ public class MainActivity extends Activity {
     private void handle(String command) {
         if (isFinishing() || isDestroyed() || !LOCAL.equals(app.getUrl())) return;
         switch (command) {
+            case "parallel":
+                timetable.loadUrl(BASE+"schedule");
+                break;
             case "login":
                 login.setVisibility(View.VISIBLE);
                 portal.loadUrl(BASE+"progress");
@@ -99,16 +107,20 @@ public class MainActivity extends Activity {
             case "hide": case "close":
                 CookieManager.getInstance().flush();
                 login.setVisibility(View.INVISIBLE);
-                if ("close".equals(command)) portal.loadUrl("about:blank");
+                if ("close".equals(command)) {
+                    portal.loadUrl("about:blank");
+                    timetable.loadUrl("about:blank");
+                }
                 break;
             default:
-                if (!command.matches("read:[0-9]+")) return;
-                String id=command.substring(5);
-                String url=portal.getUrl();
+                if (!command.matches("(read|timetable):[0-9]+")) return;
+                String id=command.substring(command.indexOf(':')+1);
+                WebView page=command.startsWith("timetable:") ? timetable : portal;
+                String url=page.getUrl();
                 if (url == null || !url.startsWith(BASE)) {
                     deliver(id,JSONObject.quote("{\"kind\":\"login\"}"));
                 } else {
-                    portal.evaluateJavascript(parser, result -> deliver(id,result));
+                    page.evaluateJavascript(parser, result -> deliver(id,result));
                 }
         }
     }
@@ -119,6 +131,7 @@ public class MainActivity extends Activity {
     @Override protected void onDestroy() {
         app.destroy();
         portal.destroy();
+        timetable.destroy();
         super.onDestroy();
     }
 }

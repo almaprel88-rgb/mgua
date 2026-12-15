@@ -2,12 +2,23 @@
 'use strict';
 if(location.origin!=='https://lk.msal.ru')return JSON.stringify({kind:'waiting',message:'Ожидание входа на официальный сайт'});
 const clean=s=>String(s||'').replace(/\u00a0/g,' ').replace(/\s+/g,' ').trim();
-const text=e=>clean(e?.tagName==='OPTION'?e.textContent:e?.innerText);const lines=e=>String(e?.innerText||'').split(/\n+/).map(clean).filter(Boolean);
-const all=()=>[...document.body.querySelectorAll('*')].filter(e=>e.getClientRects().length&&getComputedStyle(e).visibility!=='hidden'&&!['SCRIPT','STYLE','INPUT','TEXTAREA','SELECT','OPTION'].includes(e.tagName));
+// Discard the cache on each read. No DOM references survive a navigation.
+const labels=new WeakMap(), rows=new WeakMap();
+function text(e){
+ if(!e)return '';
+ if(!labels.has(e))labels.set(e,clean(e.tagName==='OPTION'?e.textContent:e.innerText));
+ return labels.get(e);
+}
+function lines(e){
+ if(!rows.has(e))rows.set(e,String(e.innerText||'').split(/\n+/).map(clean).filter(Boolean));
+ return rows.get(e);
+}
+let elements;
+const all=()=>elements ||= [...document.body.querySelectorAll('*')].filter(e=>e.getClientRects().length&&getComputedStyle(e).visibility!=='hidden'&&!['SCRIPT','STYLE','INPUT','TEXTAREA','SELECT','OPTION'].includes(e.tagName));
 const unique=(a,key)=>[...new Map(a.map(x=>[key(x),x])).values()];
 const assessment=/(зач[её]т\s+с\s+оценкой|дифференцированный\s+зач[её]т|зач[её]т|экзамен|семинар)/i;
 const summary=/(зач[её]т\s+с\s+оценкой|дифференцированный\s+зач[её]т|зач[её]т|экзамен|семинар)\s*[•·●]?\s*Текущий\s+результат\s*:\s*(\d+(?:[.,]\d+)?)\s*[•·●]?\s*(не\s+допущен(?:а)?|допущен(?:а)?)/i;
-const waiting=message=>JSON.stringify({kind:'waiting',message});
+const waiting=(message,busy=false)=>JSON.stringify({kind:'waiting',message,busy});
 if(!document.body||document.readyState==='loading')return waiting('Загрузка страницы');
 if(document.querySelector('input[type=password]') || /Вход в личный кабинет/i.test(text(document.body)))return JSON.stringify({kind:'login'});
 // Only synchronization state, no credentials or educational data, is stored on the site.
@@ -89,17 +100,35 @@ function modules49(card){let out=[];for(const leaf of [...card.querySelectorAll(
 function gather49(records,period,sig,allow){
  let state=window.__ippuDetail49;if(!state||state.period!==period||state.sig!==sig)state=window.__ippuDetail49={period,sig,subjects:{},attempts:{},started:Date.now(),lastClick:0};
  const now=Date.now(),within=allow&&now-state.started<120000;let actions=[];
- for(const rec of records){const {name,e}=rec,card=card49(e,summary),v=lines(card),prior=state.subjects[name]||{note:'',bars:'',modules:[],grades:[],expanded:false};const expanded=v.some(t=>/Текущий результат по дисциплине|^Примечание/i.test(t))||modules49(card).length>0;
-  if(expanded){prior.expanded=true;prior.note=note49(v);prior.bars=value49(v,/Текущий результат по дисциплине(?:\s*\(для БАРС\))?/i);const mods=modules49(card);
-   for(const {title,m,e:header,body} of mods){let old=prior.modules.find(x=>x.title===title)||{title,grades:[]};let ls=lines(body);const open=ls.some(t=>/^Баллы за пропущенные занятия|^Текущий результат по модулю/i.test(t))||lessons49(body,name,period,title).length>0;const mod={...old,title,current:m[1].replace(',','.'),debt:m[2].replace(',','.'),admission:status49(m[3]),expanded:!!old.expanded||open};if(open){mod.missed=value49(ls,/^Баллы за пропущенные занятия/i);mod.result=value49(ls,/^Текущий результат по модулю/i);mod.grades=lessons49(body,name,period,title);}prior.modules=prior.modules.filter(x=>x.title!==title).concat(mod);if(!open&&!old.expanded){const btn=toggle49(header,body,moduleSummary);if(btn)actions.push({key:name+'|'+title,btn});}}
+ for(const rec of records){const {name,e}=rec,card=card49(e,summary),v=lines(card),prior=state.subjects[name]||{note:'',bars:'',modules:[],grades:[],expanded:false};const mods=modules49(card);const expanded=v.some(t=>/Текущий результат по дисциплине|^Примечание/i.test(t))||mods.length>0;
+  if(expanded){prior.expanded=true;prior.note=note49(v);prior.bars=value49(v,/Текущий результат по дисциплине(?:\s*\(для БАРС\))?/i);
+   for(const {title,m,e:header,body} of mods){let old=prior.modules.find(x=>x.title===title)||{title,grades:[]};let ls=lines(body);const lessons=lessons49(body,name,period,title);const open=ls.some(t=>/^Баллы за пропущенные занятия|^Текущий результат по модулю/i.test(t))||lessons.length>0;const mod={...old,title,current:m[1].replace(',','.'),debt:m[2].replace(',','.'),admission:status49(m[3]),expanded:!!old.expanded||open};if(open){mod.missed=value49(ls,/^Баллы за пропущенные занятия/i);mod.result=value49(ls,/^Текущий результат по модулю/i);mod.grades=lessons;}prior.modules=prior.modules.filter(x=>x.title!==title).concat(mod);if(!open&&!old.expanded){const btn=toggle49(header,body,moduleSummary);if(btn)actions.push({key:name+'|'+title,subject:name,module:title,btn});}}
    if(!mods.length)prior.grades=lessons49(card,name,period);
-  }else if(!prior.expanded){const btn=toggle49(e,card,summary);if(btn)actions.push({key:name,btn});}
+  }else if(!prior.expanded){const btn=toggle49(e,card,summary);if(btn)actions.push({key:name,subject:name,btn});}
   // Reopen an exclusive subject accordion if its module still needs reading.
-  if(!expanded&&prior.expanded&&prior.modules.some(m=>!m.expanded&&!state.attempts[name+'|'+m.title])){const btn=toggle49(e,card,summary);if(btn)actions.push({key:name+'|reopen',btn});}
+  if(!expanded&&prior.expanded&&prior.modules.some(m=>!m.expanded&&!state.attempts[name+'|'+m.title])){const btn=toggle49(e,card,summary);if(btn)actions.push({key:name+'|reopen',subject:name,btn});}
   state.subjects[name]=prior;
  }
- if(within&&now-state.lastClick>=1500){const a=actions.find(x=>(state.attempts[x.key]||0)<2);if(a){state.attempts[a.key]=(state.attempts[a.key]||0)+1;state.lastClick=now;a.btn.click();return {waiting:true};}}
- if(within&&now-state.lastClick<3500&&state.lastClick)return {waiting:true};
+ // Give an opening panel time to render. Never toggle the same slow panel immediately.
+ if(within){
+  if(state.pending){
+   const {subject,module}=state.pending;
+   const detail=state.subjects[subject];
+   const ready=module ? detail?.modules.some(m=>m.title===module && m.expanded) : detail?.expanded;
+   if(!ready && now-state.lastClick<1300)return {waiting:true};
+   state.pending=null;
+  }
+  const next=actions.find(a=>!state.attempts[a.key]) ||
+             actions.find(a=>state.attempts[a.key]===1);
+  if(next){
+   state.attempts[next.key]=(state.attempts[next.key]||0)+1;
+   state.lastClick=now;
+   state.pending={subject:next.subject,module:next.module};
+   next.btn.click();
+   return {waiting:true};
+  }
+  if(state.lastClick&&now-state.lastClick<320)return {waiting:true};
+ }
  return {subjects:state.subjects,partial:Object.values(state.subjects).some(x=>!x.expanded||x.modules.some(m=>!m.expanded))};
 }
 
@@ -107,7 +136,7 @@ const path=location.pathname.replace(/\/$/,'');
 if(path==='/progress'){
  const heading=heading47();const periodMatch=headingText47(heading).match(periodRx);
  if(!periodMatch){const st=readState();if(st?.menuOpen&&chooseOption47(st)){st.menuOpen=false;st.clicked=Date.now();putState(st);}return waiting('Ожидание журнала / выбора семестра');}
- if (!window.__mguaJournal) { window.__mguaJournal=true; if (!readState()?.firstSaved) putState(null); return JSON.stringify({kind:'journal'}); }
+ if (!window.__mguaJournal) { window.__mguaJournal=true; if (!readState()?.firstSaved) putState(null); }
  const period=`${periodMatch[1]} курс, ${periodMatch[2]} семестр`,subjects=[],admissions=[],grades=[],records=[];const course=Number(periodMatch[1]),sem=Number(periodMatch[2]);
  for(const leaf of all().filter(e=>summary.test(text(e))&&![...e.children].some(c=>summary.test(text(c))))){
   let found=null;for(let e=leaf,i=0;e&&e!==document.body&&i<9;e=e.parentElement,i++){
@@ -123,29 +152,41 @@ if(path==='/progress'){
   const f=text(detail).match(/(?:Итоговая\s+оценка|Оценка\s+за\s+(?:экзамен|зач[её]т))\s*:\s*([2-5])(?:\s|$|[•·])/i);if(f)grades.push({subject:name,value:f[1],period,type:'Итоговая оценка'});
   grades.push(...lessons49(detail,name,period));
  }
- const subj=unique(subjects,x=>x.name);if(!subj.length)return waiting('Журнал открыт, но карточки пока не распознаны');
+ const subj=unique(subjects,x=>x.name);if(!subj.length){
+  if(!window.__journalOpened){window.__journalOpened=true;return JSON.stringify({kind:'journal'});}
+  return waiting('Журнал открыт, но карточки пока не распознаны');
+ }
  const now=Date.now(),sig=JSON.stringify(subj.map(x=>[x.name,x.current,x.admission]).sort());let st=readState();
  // Do not expand stale journal cards immediately after a semester switch.
- if(st?.firstSaved&&sem===st.target&&sig===st.firstSig&&Date.now()-st.started<45000)return waiting('Ожидание обновления карточек другого семестра');
+ if(st?.firstSaved&&sem===st.target&&sig===st.firstSig){
+  if(now-st.started<12000)return waiting('Ожидание обновления карточек другого семестра');
+  putState(null);
+  return JSON.stringify({kind:'progress',missing:period,data:{subjects:[]}});
+ }
+ if((!st?.firstSaved || sem===st.target) && window.__previewPeriod!==period){
+  window.__previewPeriod=period;
+  return JSON.stringify({kind:'journal',period,preview:true,
+   data:{subjects:subj,admissions:unique(admissions,x=>x.subject),grades:[]}});
+ }
  let detailResult={subjects:{},partial:true};
- if(!st?.firstSaved||sem===st.target){detailResult=gather49(records,period,sig,true);if(detailResult.waiting)return waiting('Автоматически открываю дисциплины и модули за '+period+'…');}
+ if(!st?.firstSaved||sem===st.target){detailResult=gather49(records,period,sig,true);if(detailResult.waiting)return waiting('Автоматически открываю дисциплины и модули за '+period+'…',true);}
  for(const x of subj){const d=detailResult.subjects[x.name];if(!d)continue;x.detail49=JSON.stringify(d);if(d.note)admissions.find(a=>a.subject===x.name).note=d.note;const extra=[...d.grades,...d.modules.flatMap(m=>m.grades||[])];if(extra.length){const keys=new Set(extra.map(g=>[g.date,g.value,g.type].join('|')));for(let i=grades.length-1;i>=0;i--)if(grades[i].subject===x.name&&keys.has([grades[i].date,grades[i].value,grades[i].type].join('|')))grades.splice(i,1);grades.push(...extra);}}
  const snapshot={kind:'progress',period,detailsPartial:detailResult.partial,data:{subjects:subj,admissions:unique(admissions,x=>x.subject),grades:unique(grades,x=>[x.subject,x.date,x.value,x.type,x.module,x.topic].join('|'))}};
  if(!st||st.course!==course||(!st.firstSaved&&sem!==st.first)||now-st.started>600000){st={course,first:sem,target:sem%2===0?sem-1:sem+1,started:now,lastAction:0,firstSig:sig,initialAt:now};putState(st);return waiting('Проверка загрузки журнала за '+period);}
- if(!st.firstSaved&&sem===st.first){if(sig!==st.firstSig){st.firstSig=sig;st.initialAt=now;putState(st);return waiting('Обновление карточек за '+period);}if(now-st.initialAt<2000)return waiting('Проверка карточек за '+period);st.firstSaved=true;st.started=now;putState(st);return JSON.stringify({...snapshot,kind:'partial',message:'Получен '+period+'. Загружается другой семестр…'});}
+ if(!st.firstSaved&&sem===st.first){if(sig!==st.firstSig){st.firstSig=sig;st.initialAt=now;putState(st);return waiting('Обновление карточек за '+period);}if(now-st.initialAt<220)return waiting('Проверка карточек за '+period);st.firstSaved=true;st.started=now;putState(st);return JSON.stringify({...snapshot,kind:'partial',message:'Получен '+period+'. Загружается другой семестр…'});}
  if(sem===st.target){
   if(!st.arrived||st.lastSig!==sig){st.arrived=now;st.lastSig=sig;putState(st);return waiting('Ожидание загрузки карточек за '+period);}
-  if(now-st.arrived<4500)return waiting('Загрузка данных за '+period);
-  if(sig===st.firstSig)return JSON.stringify({kind:'progress',missing:period,data:{subjects:[]}});
-  return JSON.stringify({...snapshot,message:'Получен '+period+'. Оба семестра считаны; загружается расписание.'});
+  if(now-st.arrived<350)return waiting('Загрузка данных за '+period);
+  putState(null);
+  return JSON.stringify({...snapshot,message:'Получен '+period+'. Оба семестра получены.'});
  }
  if(sem!==st.first)return waiting('Выбран другой учебный период. Ожидание нужного семестра.');
  if(st.arrived){st.arrived=0;st.lastSig='';putState(st);}
- if(now-st.started>45000||st.manual){return JSON.stringify({kind:'progress',missing:st.target+' семестр',message:'Не удалось автоматически открыть '+st.target+' семестр. Следующая синхронизация повторит попытку.',data:{subjects:[]}});}
- if(now-st.lastAction>1800&&(!st.clicked||now-st.clicked>9000)){
+ if(now-st.started>45000||st.manual){putState(null);return JSON.stringify({kind:'progress',missing:st.target+' семестр',message:'Не удалось автоматически открыть '+st.target+' семестр. Следующая синхронизация повторит попытку.',data:{subjects:[]}});}
+ if(now-st.lastAction>180&&(!st.clicked||now-st.clicked>3500)){
   st.lastAction=now;const result=selectSemester47(sem,st);if(result==='manual'||result==='not-found')st.manual=true;putState(st);
  }
- return waiting('Переключение на '+st.target+' семестр');
+ return waiting('Переключение на '+st.target+' семестр',st.menuOpen);
 }
 if(path==='/schedule'){putState(null);window.__ippuDetail49=null;
  if(!/Расписание занятий/i.test(text(document.body)))return waiting('Ожидание расписания');
