@@ -724,8 +724,11 @@ function openCampus45() {
 }
 function startCampusSync() {
   if (!campusHost) return;
-  const first = !localStorage.getItem('mgua.firstLoginShown');
-  localStorage.setItem('mgua.firstLoginShown','1');
+  let first = true;
+  try {
+    first = !localStorage.getItem('mgua.firstLoginShown');
+    localStorage.setItem('mgua.firstLoginShown','1');
+  } catch (_) {}
   beginSync(first && !campus40.last45?.progress);
   const refresh = () => {
     if (Date.now() - syncStarted < syncInterval) return;
@@ -1313,7 +1316,7 @@ window.connectMguaPhone = () => {
     flush();
   }};
   // The companion already checked the session and presented the official login if needed.
-  localStorage.setItem('mgua.firstLoginShown','1');
+  try { localStorage.setItem('mgua.firstLoginShown','1'); } catch (_) {}
   startCampusSync();
   render();
   return true;

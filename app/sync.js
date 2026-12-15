@@ -195,8 +195,11 @@ function openCampus45() {
 }
 function startCampusSync() {
   if (!campusHost) return;
-  const first = !localStorage.getItem('mgua.firstLoginShown');
-  localStorage.setItem('mgua.firstLoginShown','1');
+  let first = true;
+  try {
+    first = !localStorage.getItem('mgua.firstLoginShown');
+    localStorage.setItem('mgua.firstLoginShown','1');
+  } catch (_) {}
   beginSync(first && !campus40.last45?.progress);
   const refresh = () => {
     if (Date.now() - syncStarted < syncInterval) return;

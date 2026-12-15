@@ -86,7 +86,7 @@ window.connectMguaPhone = () => {
     flush();
   }};
   // The companion already checked the session and presented the official login if needed.
-  localStorage.setItem('mgua.firstLoginShown','1');
+  try { localStorage.setItem('mgua.firstLoginShown','1'); } catch (_) {}
   startCampusSync();
   render();
   return true;

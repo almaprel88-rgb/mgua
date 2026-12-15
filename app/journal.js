@@ -272,7 +272,7 @@ if(path==='/schedule'){putState(null);window.__ippuDetail49=null;
    const l=lines(e),ri=l.findIndex(x=>/(?:Ауд\s*№?|аудитори[яи]|корпус)/i.test(x));if(ri<1)continue;
    const before=l.slice(0,ri).map(x=>x.replace(tr,'').trim()).filter(Boolean);let type='',sub=[];for(const v of before){if(!type&&/^(практическ|лекци|семинар|лаборатор|экзамен|консультаци)/i.test(v)){type=v;continue;}sub.push(v);}
    const subject=sub.join(' ');if(!subject||subject.length>230)continue;
-   const nearest=headers.filter(h=>h.y<=e.getBoundingClientRect().top+16).sort((a,b)=>Math.abs(a.x-cx(e))-Math.abs(b.x-cx(e)))[0];if(!nearest)continue;
+   const nearest=headers.filter(h=>h.y<=e.getBoundingClientRect().top+16).sort((a,b)=>{const da=Math.abs(a.x-cx(e)),db=Math.abs(b.x-cx(e));return Math.abs(da-db)>40?da-db:b.y-a.y;})[0];if(!nearest)continue;
    rows.push({date:nearest.date,time:t.join('–'),subject,type,room:l[ri],teacher:l.slice(ri+1).filter(x=>!/^Подгруппа/i.test(x)).join(' ')});break;
   }
  }
