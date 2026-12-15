@@ -88,22 +88,22 @@ internal static class Launcher
 
     static void StartApp()
     {
-        var folder = Folder(Current);
-        Directory.CreateDirectory(folder);
-        var runtime = Path.Combine(folder, "student.exe");
-        if (!File.Exists(runtime))
+        string folder=Folder(Current);
+        Directory.CreateDirectory(Path.Combine(folder,"app"));
+        var assembly = Assembly.GetExecutingAssembly();
+        foreach (var name in new[] {"index.html","journal.js","Campus.exe","Microsoft.Web.WebView2.Core.dll",
+                                    "Microsoft.Web.WebView2.WinForms.dll","WebView2Loader.dll","LICENSE.txt"})
         {
-            var temp = Path.Combine(folder, Guid.NewGuid().ToString("N") + ".tmp");
-            try
-            {
-                using (var output = File.Create(temp))
-                using (var input = Assembly.GetExecutingAssembly().GetManifestResourceStream("StudentRuntime"))
-                    input.CopyTo(output);
-                PublishFile(temp, runtime);
-            }
-            finally { if (File.Exists(temp)) File.Delete(temp); }
+            var path = Path.Combine(folder,name=="index.html" ? @"app\index.html" : name);
+            if (File.Exists(path)) continue;
+            var temp=path+"."+Guid.NewGuid().ToString("N")+".tmp";
+            try {
+                using (var src=assembly.GetManifestResourceStream(name))
+                using (var dst=File.Create(temp)) src.CopyTo(dst);
+                PublishFile(temp,path);
+            } finally { if (File.Exists(temp)) File.Delete(temp); }
         }
-        Process.Start(new ProcessStartInfo(runtime) { WorkingDirectory = folder, UseShellExecute = false, CreateNoWindow = true });
+        Process.Start(new ProcessStartInfo(Path.Combine(folder,"Campus.exe")) {WorkingDirectory=folder});
     }
 
     [STAThread]

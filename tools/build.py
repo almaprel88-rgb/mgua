@@ -1,107 +1,100 @@
-"""Build Windows and Android releases using the verified 5.2 native runtimes."""
+"""Build the standalone Windows and Android packages."""
 import argparse
 import base64
-import gzip
 import hashlib
-
 import os
 from pathlib import Path
 import re
 import shutil
 import subprocess
+import tempfile
 import urllib.request
 import zipfile
 
+from PIL import Image
+
 ROOT = Path(__file__).resolve().parents[1]
 CACHE = ROOT / ".build"
-BASE_HASH = {
-    "exe": "3971757f55ed4f38c13c709d7d2bc345233c5bfbf1aff562694ad5ea2dfb4f8b",
-    "apk": "18882ae37db08cdf17fc59e5311126db5ce36dcbaae7ffd02a98b116aaee1357",
-}
-URL = "https://github.com/almaprel88-rgb/mgua/releases/download/v5.2.0/IPPU."
+WEBVIEW_URL = ("https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/"
+               "1.0.2903.40/microsoft.web.webview2.1.0.2903.40.nupkg")
+WEBVIEW_HASH = "ef128016dd1e51c59178c827ed5b8aa3322c57afa8675d930f8109505542ad74"
 
 def run(*args):
     subprocess.run([str(x) for x in args], check=True)
 
-def base(ext):
-    path = CACHE / ("base." + ext)
-    if not path.exists():
-        with urllib.request.urlopen(URL + ext, timeout=40) as response:
+def webview(out):
+    package = CACHE / "webview.zip"
+    if not package.exists() or hashlib.sha256(package.read_bytes()).hexdigest() != WEBVIEW_HASH:
+        with urllib.request.urlopen(WEBVIEW_URL, timeout=90) as response:
             data = response.read()
-        if hashlib.sha256(data).hexdigest() != BASE_HASH[ext]:
-            raise ValueError("Unexpected base runtime digest")
-        path.write_bytes(data)
-    if hashlib.sha256(path.read_bytes()).hexdigest() != BASE_HASH[ext]:
-        raise ValueError(f"Unexpected digest for {path}")
-    return path
+        if hashlib.sha256(data).hexdigest() != WEBVIEW_HASH:
+            raise ValueError("Unexpected WebView2 digest")
+        package.write_bytes(data)
+    with zipfile.ZipFile(package) as archive:
+        for name in ("lib/net462/Microsoft.Web.WebView2.Core.dll",
+                     "lib/net462/Microsoft.Web.WebView2.WinForms.dll",
+                     "runtimes/win-x64/native/WebView2Loader.dll","LICENSE.txt"):
+            (out / Path(name).name).write_bytes(archive.read(name))
 
-def windows(out, version, html, original):
-    runtime = base("exe").read_bytes()
-    if runtime.count(original) != 1:
-        raise ValueError("Cannot locate the original UI in the verified Windows runtime")
-    # Remove only whole-line comments known to appear in the baseline JavaScript.
-    comments = re.findall(rb"(?m)^[ \t]*//[^\r\n]*\r?$", original)
-    page = html
-    for comment in comments:
-        page = page.replace(b"\n" + comment + b"\n", b"\n")
-    if len(page) > len(original):
-        payload = base64.b64encode(gzip.compress(html, mtime=0)).decode("ascii")
-        page = ("""<!doctype html><html><head><meta charset="utf-8"></head><body><script>
-        (async()=>{const a=Uint8Array.from(atob('%s'),c=>c.charCodeAt(0));
-        const s=new Blob([a]).stream().pipeThrough(new DecompressionStream('gzip'));
-        const h=await new Response(s).text();document.open();document.write(h);document.close()})()
-        .catch(()=>document.body.textContent='Обновите браузер для запуска МГЮА.');
-        </script></body></html>""" % payload).encode()
-    if len(page) > len(original):
-        raise ValueError("The compressed interface exceeds the legacy Windows host capacity")
-    host = out / "student.exe"
-    host.write_bytes(runtime.replace(original, page.ljust(len(original), b" ")))
+def windows(out, version):
+    webview(out)
     info = out / "Version.cs"
     info.write_text(f'[assembly:System.Reflection.AssemblyVersion("{version}.0")]\n'
                     f'[assembly:System.Reflection.AssemblyFileVersion("{version}.0")]\n',encoding="utf-8")
     csc = Path(os.environ["WINDIR"]) / "Microsoft.NET/Framework64/v4.0.30319/csc.exe"
-    run(csc, "/nologo", "/target:winexe", "/codepage:65001", "/optimize+",
-        "/reference:System.Web.Extensions.dll", "/reference:System.Windows.Forms.dll",
-        f"/out:{out / 'IPPU.exe'}", f"/resource:{host},StudentRuntime", info, ROOT/"windows/Launcher.cs")
+    flags = ["/nologo", "/target:winexe", "/codepage:65001", "/optimize+", "/platform:x64",
+             "/reference:System.Windows.Forms.dll", f"/win32icon:{out/'mgua.ico'}"]
+    libs = ["Microsoft.Web.WebView2.Core.dll","Microsoft.Web.WebView2.WinForms.dll"]
+    run(csc,*flags,"/reference:System.Drawing.dll",*(f"/reference:{out/lib}" for lib in libs),
+        f"/out:{out/'Campus.exe'}",info,ROOT/"windows/Campus.cs")
+    files = ["index.html","journal.js","Campus.exe",*libs,"WebView2Loader.dll","LICENSE.txt"]
+    run(csc,*flags,"/reference:System.Web.Extensions.dll",f"/out:{out/'IPPU.exe'}",
+        *(f"/resource:{out/name},{name}" for name in files),info,ROOT/"windows/Launcher.cs")
 
-def android(out, version, html):
+def android(out, version):
     sdk = Path(os.environ["ANDROID_SDK_ROOT"])
     java = Path(os.environ["JAVA_HOME"]) / "bin"
     bt = sdk / "build-tools/34.0.0"
     jar = sdk / "platforms/android-34/android.jar"
-    stage = out / "android"
-    for name in ("res/drawable", "assets", "classes", "dex"):
-        (stage / name).mkdir(parents=True, exist_ok=True)
-    with zipfile.ZipFile(base("apk")) as archive:
-        (stage/"res/drawable/icon.png").write_bytes(archive.read("res/drawable/icon.png"))
-        original_dex = archive.read("classes.dex")
-    (stage/"assets/index.html").write_bytes(html)
     major, minor, patch = map(int, version.split("."))
     code = major*10000 + minor*100 + patch
-    # Legacy libraries on Windows require ASCII working paths for aapt/zipalign.
-    import tempfile
     with tempfile.TemporaryDirectory(prefix="mgua-build-") as temp:
         tmp = Path(temp)
-        shutil.copytree(stage/"res", tmp/"res")
-        shutil.copytree(stage/"assets", tmp/"assets")
-        shutil.copyfile(ROOT/"android/AndroidManifest.xml", tmp/"AndroidManifest.xml")
+        for name in ("res/drawable","assets","classes","dex"):
+            (tmp/name).mkdir(parents=True)
+        for name in ("index.html","journal.js"):
+            shutil.copyfile(out/name,tmp/"assets"/name)
+        shutil.copyfile(out/"icon.png",tmp/"res/drawable/icon.png")
+        shutil.copyfile(ROOT/"android/AndroidManifest.xml",tmp/"AndroidManifest.xml")
         raw = tmp/"raw.apk"
-        run(bt/"aapt.exe", "package", "-f", "-M", tmp/"AndroidManifest.xml", "-S",tmp/"res",
-            "-A",tmp/"assets", "-I",jar, "--min-sdk-version","23","--target-sdk-version","28",
+        run(bt/"aapt.exe","package","-f","-M",tmp/"AndroidManifest.xml","-S",tmp/"res",
+            "-A",tmp/"assets","-I",jar,"--min-sdk-version","23","--target-sdk-version","28",
             "--version-code",code,"--version-name",version,"-F",raw)
         run(java/"javac.exe","-encoding","UTF-8","--release","8","-classpath",jar,
-            "-d",stage/"classes",ROOT/"android/Updates.java")
-        run(bt/"d8.bat","--release","--min-api","23","--lib",jar,"--output",stage/"dex",
-            *sorted((stage/"classes").rglob("*.class")))
+            "-d",tmp/"classes",*sorted((ROOT/"android").glob("*.java")))
+        run(bt/"d8.bat","--release","--min-api","23","--lib",jar,"--output",tmp/"dex",
+            *sorted((tmp/"classes").rglob("*.class")))
         with zipfile.ZipFile(raw,"a",compression=zipfile.ZIP_DEFLATED) as apk:
-            apk.writestr("classes.dex",original_dex)
-            apk.write(stage/"dex/classes.dex","classes2.dex")
+            apk.write(tmp/"dex/classes.dex","classes.dex")
         run(bt/"zipalign.exe","-f","4",raw,tmp/"aligned.apk")
         run(bt/"apksigner.bat","sign","--ks",os.environ["MGUA_KEYSTORE"],"--ks-key-alias","mgua",
             "--ks-pass","env:MGUA_SIGN_PASSWORD","--key-pass","env:MGUA_SIGN_PASSWORD",
             "--out",tmp/"IPPU.apk",tmp/"aligned.apk")
         run(bt/"apksigner.bat","verify","--verbose",tmp/"IPPU.apk")
         shutil.copyfile(tmp/"IPPU.apk",out/"IPPU.apk")
+
+def prepare(out, version):
+    with Image.open(ROOT/"app/icon.png") as icon:
+        icon.save(out/"mgua.ico",sizes=[(n,n) for n in (16,24,32,48,64,128,256)])
+        icon.resize((256,256),Image.Resampling.LANCZOS).save(out/"icon.png")
+        icon.thumbnail((96,96),Image.Resampling.LANCZOS)
+        icon.save(out/"badge.png")
+    source=(ROOT/"app/index.html").read_text(encoding="utf-8")
+    source=source.replace("{{ICON}}",base64.b64encode((out/"badge.png").read_bytes()).decode("ascii"))
+    for name in ("sync.js","grades.js","grades.css"):
+        source=source.replace("/* "+name+" */",(ROOT/"app"/name).read_text(encoding="utf-8"))
+    (out/"index.html").write_text(source.replace("{{VERSION}}",version),encoding="utf-8")
+    shutil.copyfile(ROOT/"app/journal.js",out/"journal.js")
 
 if __name__ == "__main__":
     p=argparse.ArgumentParser()
@@ -111,12 +104,6 @@ if __name__ == "__main__":
         p.error("Expected major.minor.patch")
     out=CACHE/args.version
     out.mkdir(parents=True,exist_ok=True)
-    source=(ROOT/"app/index.html").read_text(encoding="utf-8")
-    source=re.sub(r"IPPU_VERSION='[^']+'","IPPU_VERSION='"+args.version+"'",source,count=1)
-    source=source.replace("Student Edition 5.3","Student Edition "+args.version)
-    source=source.replace("ВЕРСИЯ 5.3","ВЕРСИЯ "+args.version)
-    with zipfile.ZipFile(base("apk")) as archive:
-        original=archive.read("assets/index.html")
-    html=source.encode()
-    windows(out,args.version,html,original)
-    android(out,args.version,html)
+    prepare(out,args.version)
+    windows(out,args.version)
+    android(out,args.version)
