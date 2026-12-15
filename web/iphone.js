@@ -1,20 +1,57 @@
-// МГЮА. Вход и учебные данные остаются в WebView на этом устройстве.
+// МГЮА · версия команды 2. Вход и учебные данные остаются на устройстве.
+await (async () => {
 const portal = 'https://lk.msal.ru'
 const site = 'https://almaprel88-rgb.github.io/mgua/'
 const readJournal = /* embedded journal */
+const localUI = /* embedded application */
 const pause = ms => new Promise(resolve => Timer.schedule(ms, false, resolve))
 const main = new WebView()
 const extra = new WebView()
-const app = new WebView()
+let app
+let stage = '01 · запуск'
 const guard = 'location.origin + location.pathname === ' + JSON.stringify(site)
 const run = code => app.evaluateJavaScript('(' + guard + ') && (' + code + ')', false)
 
-async function notice(title, message) {
+async function bounded(promise, ms = 14000) {
+  let timer
+  const timeout = new Promise((_, reject) => {
+    timer = Timer.schedule(ms, false, () => reject(new Error('timeout')))
+  })
+  try {
+    return await Promise.race([promise, timeout])
+  } finally {
+    if (timer) timer.invalidate()
+  }
+}
+
+async function notice(title, message, actions = ['Продолжить']) {
   const alert = new Alert()
   alert.title = title
   alert.message = message
-  alert.addAction('Продолжить')
-  await alert.presentAlert()
+  for (const action of actions) alert.addAction(action)
+  return await alert.presentAlert()
+}
+
+async function openInterface() {
+  for (const local of [true, false]) {
+    stage = local ? '02 · встроенный интерфейс' : '03 · загрузка сайта'
+    app = new WebView()
+    app.shouldAllowRequest = request => {
+      const url = String(request.url)
+      return url === 'about:blank' || url.startsWith(site) || url.startsWith('data:image/')
+    }
+    try {
+      if (local) await bounded(app.loadHTML(localUI, site), 5000)
+      else await bounded(app.loadURL(site))
+      stage = '04 · проверка интерфейса'
+      const ready = await bounded(run(`typeof window.connectMguaPhone === 'function' &&
+        !!document.querySelector('main .agenda52') && !!window.localStorage`), 3000)
+      if (ready) return
+    } catch (_) {
+      // A fresh WebView on the actual HTTPS origin can recover from opaque HTML storage.
+    }
+  }
+  throw new Error('interface')
 }
 
 async function loginNeeded() {
@@ -25,32 +62,48 @@ async function loginNeeded() {
       if (document.querySelector('input[type=password]') ||
           /Вход в личный кабинет/i.test(document.body?.innerText || '')) return 'login'
       if (/Журнал успеваемости|Мои данные|Расписание занятий/i.test(document.body?.innerText || '')) return 'ready'
-      return 'wait'
+      return document.body?.innerText.trim() ? 'wait' : 'empty'
     })()`, false)
-    if (state !== 'wait') return state !== 'ready'
+    if (state === 'empty' && i === 31) throw new Error('empty')
+    if (state !== 'wait' && state !== 'empty') return state !== 'ready'
     await pause(160)
   }
   return true
 }
 
-async function showPortal() {
-  await notice('Вход в МГЮА', 'Войди в личный кабинет университета. Когда откроется кабинет, нажми «Готово» и дождись загрузки данных.')
+async function showPortal(explained = false) {
+  stage = '07 · вход в МГЮА'
+  if (!explained) await notice('Вход в МГЮА', 'Войди в личный кабинет университета. Когда откроется кабинет, нажми «Готово» и дождись загрузки данных.')
   await main.present(false)
-  await main.loadURL(portal + '/progress')
+  stage = '08 · журнал после входа'
+  await bounded(main.loadURL(portal + '/progress'))
 }
 
 async function launch() {
-  app.shouldAllowRequest = request => request.url.startsWith(site) || request.url.startsWith('data:image/')
-  await app.loadURL(site)
-  let prepared = false
-  try {
-    await main.loadURL(portal + '/progress')
-    if (await loginNeeded()) await showPortal()
-    prepared = true
-  } catch (_) {
-    // Allow a retry from the application when offline or the portal is unavailable.
+  await openInterface()
+  const first = await bounded(run("!localStorage.getItem('mgua.phone.v2')"), 3000)
+  if (first) {
+    await notice('МГЮА · первый запуск', 'Интерфейс готов. Сейчас проверим вход на lk.msal.ru. Если появится форма, войди на сайте университета и нажми «Готово» после появления кабинета.', ['Проверить вход'])
+    await bounded(run("localStorage.setItem('mgua.phone.v2','1'), true"), 3000)
   }
-  if (!await run("typeof window.connectMguaPhone === 'function' && window.connectMguaPhone()")) {
+  let prepared = false
+  for (const path of ['/progress', '/']) {
+    try {
+      stage = '05 · загрузка lk.msal.ru'
+      await bounded(main.loadURL(portal + path))
+      stage = '06 · проверка страницы входа'
+      if (await bounded(loginNeeded(), 8000)) await showPortal(first)
+      else if (path === '/') await bounded(main.loadURL(portal + '/progress'))
+      prepared = true
+      break
+    } catch (_) {
+      if (path === '/progress' && (stage.startsWith('05') || stage.startsWith('06'))) continue
+      await notice('МГЮА · ' + stage, 'Кабинет не загрузился. Откроем сохранённые данные. Повторить загрузку можно в разделе «Учёба» → «Подключение».')
+      break
+    }
+  }
+  stage = '09 · подключение интерфейса'
+  if (!await bounded(run("window.connectMguaPhone()"), 4000)) {
     throw new Error('Обнови страницу МГЮА и запусти команду снова.')
   }
 
@@ -60,8 +113,10 @@ async function launch() {
   }
   const failed = new Set()
   let closed = false
+  stage = '10 · открытие приложения'
   const visible = app.present(true).then(() => { closed = true })
   while (!closed) {
+    stage = '11 · обновление данных'
     // The UI can request only known university views. No arbitrary URL or code is accepted.
     const batch = await Promise.race([visible, app.evaluateJavaScript(
       'if (' + guard + ' && window.mguaNext) { window.mguaNext(completion) } else { completion(null) }', true
@@ -71,7 +126,7 @@ async function launch() {
       if (closed) break
       if (command === 'login') {
         try {
-          await main.loadURL(portal + '/progress')
+          await bounded(main.loadURL(portal + '/progress'))
           await showPortal()
           failed.delete(main)
         } catch (_) {
@@ -87,7 +142,7 @@ async function launch() {
         const [page, path] = destinations[command]
         failed.add(page)
         try {
-          await page.loadURL(portal + path)
+          await bounded(page.loadURL(portal + path))
           failed.delete(page)
         } catch (_) {
           if (command === 'progress') await run("stopSync('Личный кабинет недоступен. Проверь интернет и повтори обновление.')")
@@ -99,7 +154,7 @@ async function launch() {
       const page = read[1] === 'read' ? main : extra
       let payload = null
       try {
-        if (!failed.has(page)) payload = await page.evaluateJavaScript(readJournal, false)
+        if (!failed.has(page)) payload = await bounded(page.evaluateJavaScript(readJournal, false), 3500)
       } catch (_) { /* The university page may still be navigating. */ }
       if (!closed) await run('window.campusResult(' + Number(read[2]) + ',' + JSON.stringify(payload) + ')')
     }
@@ -109,7 +164,9 @@ async function launch() {
 
 try {
   await launch()
-} catch (_) {
-  await notice('МГЮА', 'Не удалось открыть веб-приложение. Проверь подключение к интернету и запусти MGUA ещё раз.')
+} catch (error) {
+  const reason = error && error.message === 'timeout' ? 'Время ожидания истекло.' : 'Не удалось завершить этот шаг.'
+  await notice('МГЮА · ' + stage, reason + ' Запусти MGUA снова. Если ошибка повторится, сообщи номер шага из заголовка.')
 }
+})()
 Script.complete()

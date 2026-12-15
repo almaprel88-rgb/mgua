@@ -40,7 +40,13 @@ def build():
     html = change(html, next(line for line in html.splitlines() if line.startswith("setTimeout(autoCheck42,")), "")
     html = change(html, "render();\nstartCampusSync();", read(WEB / "site.js") + "\nrender();")
 
+    # Scriptable can render the complete app before GitHub Pages is reachable.
+    # The app badge is already inline. Skip PWA resources in the embedded view.
+    head = read(WEB / "head.html")
+    embedded = change(html, head, head.partition("<link")[0])
+    embedded = change(embedded, "if ('serviceWorker' in navigator) {", "if (false) {")
     companion = change(read(WEB / "iphone.js"), "/* embedded journal */", json.dumps(parser, ensure_ascii=False))
+    companion = change(companion, "/* embedded application */", json.dumps(embedded, ensure_ascii=False))
     package = {"name": "MGUA", "icon": {"color": "purple", "glyph": "book"},
                "always_run_in_app": True, "script": companion, "share_sheet_inputs": []}
 
