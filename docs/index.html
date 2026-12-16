@@ -699,27 +699,32 @@ async function openMsalDialog() {
     submitBtn.disabled = true;
     box.innerHTML = '<div class="small">Загружаем проверку lk.msal.ru…</div>';
     try {
-      const [_, challenge] = await Promise.all([
-        ensureAltchaWidget(),
-        apiFetch('/api/msal/challenge', { auth: false })
-      ]);
+      await ensureAltchaWidget();
       box.innerHTML = '';
       const widget = document.createElement('altcha-widget');
-      widget.setAttribute('challengejson', JSON.stringify(challenge));
-      widget.setAttribute('hidefooter', 'true');
-      widget.setAttribute('strings', JSON.stringify({
-        label: 'Я не робот',
-        verifying: 'Проверка…',
-        verified: 'Проверка пройдена',
-        error: 'Ошибка проверки, попробуй снова'
-      }));
+      widget.setAttribute('challenge', SERVER_ORIGIN + '/api/msal/challenge');
+      widget.setAttribute('name', 'altcha');
+      widget.setAttribute('language', 'ru');
+      widget.setAttribute('type', 'checkbox');
+      widget.setAttribute('auto', 'off');
+      widget.setAttribute('display', 'standard');
       widget.style.width = '100%';
+      const onDone = payload => {
+        if (payload) {
+          altchaPayload = payload;
+          submitBtn.disabled = false;
+          errEl.textContent = '';
+        }
+      };
+      widget.addEventListener('verified', ev => onDone((ev.detail || {}).payload));
       widget.addEventListener('statechange', ev => {
         const d = ev.detail || {};
         if (d.state === 'verified' && d.payload) {
-          altchaPayload = d.payload;
-          submitBtn.disabled = false;
-          errEl.textContent = '';
+          onDone(d.payload);
+        } else if (d.state === 'expired') {
+          altchaPayload = '';
+          submitBtn.disabled = true;
+          errEl.textContent = 'Проверка устарела — отметь галочку ещё раз.';
         } else if (d.state === 'error') {
           altchaPayload = '';
           submitBtn.disabled = true;
