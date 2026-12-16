@@ -1237,10 +1237,24 @@
     return html;
   };
 
-  // Update Home's "Материалы и билеты" card label to "Предметы и билеты"
+  // Update Home's "Материалы и билеты" card label & total tickets across all decks
   const origHome72 = home;
   home = function() {
-    return origHome72().replace('<b>Материалы и билеты</b>', '<b>Предметы и материалы</b>');
+    let totalAll = 0;
+    let seenAll = 0;
+    for (const [subj, info] of Object.entries(CATALOG.subjects || {})) {
+      for (const f of (info.folders || [])) {
+        if (f.type === 'tickets') {
+          const meta = getDeckMeta72(subj, f.id);
+          const st = deckState72(f.id);
+          totalAll += meta.items.length;
+          seenAll += meta.items.filter(x => st.seen.includes(x.id)).length;
+        }
+      }
+    }
+    return origHome72()
+      .replace('<b>Материалы и билеты</b>', '<b>Предметы и материалы</b>')
+      .replace(/<span>Изучено \d+ из 80<\/span>/, `<span>Изучено ${seenAll} из ${totalAll || 80}</span>`);
   };
 
   // Clean hierarchical Back button handler

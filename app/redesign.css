@@ -576,8 +576,8 @@ nav#nav{
   nav#nav button b{width:22px;height:22px;display:grid;place-items:center;flex-shrink:0}
   nav#nav button svg{width:19px;height:19px}
   main{
-    max-width:1280px!important;margin:0!important;
-    padding:18px 28px 64px 16px!important;
+    width:100%!important;max-width:1440px!important;margin:0 auto!important;
+    padding:18px 24px 64px 12px!important;box-sizing:border-box!important;
   }
 }
 
