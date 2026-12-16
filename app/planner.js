@@ -263,7 +263,7 @@ function taskPage() {
     <button class="plain" aria-pressed="${showDone}" onclick="showDone=true;render()">Выполнено · ${done.length}</button></div>
     <div class="card tasklist55">${rows.map(t=>taskRow(t)).join('') ||
        (showDone?'Выполненных задач пока нет.':'Все задачи выполнены. Новые можно записать в чате с ИИ.')}</div>
-    <button class="plain" onclick="go('home')">‹ На главную</button>`;
+    <button class="plain" style="margin-top:14px" onclick="go('home')">‹ На главную</button>`;
 }
 function updatePlanner(tasks) {
   if (!saveTasks(tasks)) { alert('Не удалось сохранить изменения.'); render(); return; }

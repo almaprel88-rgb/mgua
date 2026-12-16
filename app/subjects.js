@@ -259,6 +259,31 @@
     return { folders, lecs, ticketsTotal, ticketsSeen, notesTotal, publications };
   }
 
+  function lastModuleGrade72(jSubj, det) {
+    const modules = Array.isArray(det?.modules) ? det.modules.filter(m => m && typeof m.title === 'string') : [];
+    const parseVal = v => {
+      if (v === '' || v == null) return null;
+      const num = parseFloat(String(v).replace(',', '.'));
+      return Number.isFinite(num) ? { raw: String(v).replace('.', ','), num } : null;
+    };
+    if (modules.length > 0) {
+      let lastAny = null;
+      for (let i = modules.length - 1; i >= 0; i--) {
+        const m = modules[i];
+        const v = parseVal(m.result === '' || m.result == null ? m.current : m.result);
+        if (v) {
+          if (v.num > 0) return v;
+          if (!lastAny) lastAny = v;
+        }
+      }
+      if (lastAny) return lastAny;
+    }
+    if (jSubj) {
+      return parseVal(det?.bars === '' || det?.bars == null ? jSubj.current : det.bars);
+    }
+    return null;
+  }
+
   function buildSubjectCard72(subjName, fullData, viewData) {
     const entry = catalogEntry72(subjName);
     const hue = entry.hue;
@@ -266,9 +291,10 @@
     const jSubj = findJournalSubject72(subjName, viewData);
     const det = jSubj ? (detail49(jSubj) || {}) : {};
     const modules = Array.isArray(det.modules) ? det.modules.filter(m => m && typeof m.title === 'string') : [];
-    const barsRaw = jSubj ? (det.bars === '' || det.bars == null ? jSubj.current : det.bars) : null;
-    const barsNum = parseFloat(String(barsRaw ?? '').replace(',', '.'));
-    const hasBars = Number.isFinite(barsNum);
+    const gradeObj = lastModuleGrade72(jSubj, det);
+    const barsRaw = gradeObj ? gradeObj.raw : null;
+    const barsNum = gradeObj ? gradeObj.num : NaN;
+    const hasBars = gradeObj !== null;
     const admission = jSubj ? (jSubj.admission || (fullData.admissions || []).find(a => a.period === jSubj.period && cleanName72(a.subject) === subjName)?.status || '') : '';
     const nextCls = nextLessonForSubject72(subjName, fullData);
     const stats = subjectFolderStats72(subjName);
@@ -358,22 +384,23 @@
     const jSubj = findJournalSubject72(subjName, viewData);
     const det = jSubj ? (detail49(jSubj) || {}) : {};
     const modules = Array.isArray(det.modules) ? det.modules.filter(m => m && typeof m.title === 'string') : [];
-    const barsRaw = jSubj ? (det.bars === '' || det.bars == null ? jSubj.current : det.bars) : null;
+    const gradeObj = lastModuleGrade72(jSubj, det);
+    const barsRaw = gradeObj ? gradeObj.raw : null;
     const admission = jSubj ? (jSubj.admission || (full.admissions || []).find(a => a.period === jSubj.period && cleanName72(a.subject) === subjName)?.status || '') : '';
     const stats = subjectFolderStats72(subjName);
 
-    // Scores summary text ("Оценка 4,75 из 5 · допущен · модулей 1 из 1")
+    // Scores summary text ("Оценка 4,75 из 5 · допущен · модулей 1 из 1") — non-breaking spaces keep each chunk on one line
     let scoresSub = '';
     if (jSubj) {
       const parts = [];
-      if (barsRaw !== '' && barsRaw != null) parts.push(`Оценка ${String(barsRaw).replace('.', ',')} из 5`);
-      if (admission) parts.push(admission.toLowerCase());
+      if (barsRaw !== '' && barsRaw != null) parts.push(`Оценка\u00A0${barsRaw}\u00A0из\u00A05`);
+      if (admission) parts.push(admission.toLowerCase().replace(/\s+/g, '\u00A0'));
       if (modules.length) {
         const closed = modules.filter(m => {
           const r = m.result === '' || m.result == null ? m.current : m.result;
           return (r !== '' && r != null && Number(String(r).replace(',', '.')) > 0) || /^допущ/i.test(String(m.admission || ''));
         }).length;
-        parts.push(`модулей ${closed} из ${modules.length}`);
+        parts.push(`модулей\u00A0${closed}\u00A0из\u00A0${modules.length}`);
       }
       scoresSub = parts.join(' · ') || 'Подробности оценок и занятий';
     } else {
@@ -843,10 +870,18 @@
       </button>`;
     };
 
+    const secLabel = s => typeof s === 'string' ? s : (s && (s.name || s.title) ? String(s.name || s.title) : '');
+    const ticketSecIdx = x => {
+      if (typeof x.section === 'number') return x.section;
+      if (typeof x.s === 'number') return x.s - 1;
+      return 0;
+    };
+
     if (deck.sections && deck.sections.length) {
       box.innerHTML = deck.sections.map((s, i) => {
-        const group = items.filter(x => (x.section || 0) === i);
-        return group.length ? `<h2>${esc(s)}</h2><div class="stack">${group.map(rowHtml).join('')}</div>` : '';
+        const group = items.filter(x => ticketSecIdx(x) === i);
+        const label = secLabel(s);
+        return group.length ? `${label ? `<h2>${esc(label)}</h2>` : ''}<div class="stack">${group.map(rowHtml).join('')}</div>` : '';
       }).join('');
     } else {
       box.innerHTML = `<div class="stack">${items.map(rowHtml).join('')}</div>`;
@@ -870,7 +905,8 @@
     const total = deck.items.length;
     const idx = deck.items.findIndex(x => x.id === ticket.id);
     const pos = idx >= 0 ? idx + 1 : 1;
-    const secName = (deck.sections && deck.sections[ticket.section]) || deck.title;
+    const rawSec = deck.sections && deck.sections[typeof ticket.section === 'number' ? ticket.section : (typeof ticket.s === 'number' ? ticket.s - 1 : 0)];
+    const secName = (typeof rawSec === 'string' ? rawSec : (rawSec && (rawSec.name || rawSec.title))) || deck.title;
     const isSeen = st.seen.includes(ticket.id);
     const isFav = st.fav.includes(ticket.id);
 
