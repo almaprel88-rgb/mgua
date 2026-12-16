@@ -1,14 +1,14 @@
-// Unified MGUA server client for Web/iPhone, Windows (.exe), and Android (.apk).
+// Unified multi-user MGUA server client for Web/iPhone, Windows (.exe), and Android (.apk).
 const SERVER_ORIGIN = location.hostname === '185-70-184-64.sslip.io'
   ? location.origin
   : 'https://185-70-184-64.sslip.io';
-const TOKEN_KEY = 'mgua.server.token.v1';
-const USER_KEY = 'mgua.server.user.v1';
+const TOKEN_KEY = 'mgua.server.token.v2';
+const USER_KEY = 'mgua.server.user.v2';
 const campusHost = { server: true };
 
 let syncActive = false;
 let syncStarted = 0;
-let serverMeta = { connected: false, needsLogin: false, syncedAt: null, lastError: '' };
+let serverMeta = { connected: false, needsLogin: true, syncedAt: null, lastError: '' };
 let altchaScriptPromise = null;
 
 function readStorage(key, fallback = '') {
@@ -41,7 +41,7 @@ function stopSync(message) {
 async function apiFetch(path, options = {}) {
   const token = getServerToken();
   const headers = { ...(options.headers || {}) };
-  if (token) headers.Authorization = 'Bearer ' + token;
+  if (token && options.auth !== false) headers.Authorization = 'Bearer ' + token;
   if (options.body && !headers['Content-Type']) headers['Content-Type'] = 'application/json';
   const res = await fetch(SERVER_ORIGIN + path, {
     method: options.method || 'GET',
@@ -52,12 +52,12 @@ async function apiFetch(path, options = {}) {
   });
   let body = null;
   try { body = await res.json(); } catch (_) {}
-  if (res.status === 401 && path !== '/api/msal/login') {
+  if (res.status === 401 && options.auth !== false && path !== '/api/msal/login') {
     setServerSession(null, null);
-    serverMeta = { connected: false, needsLogin: false, syncedAt: null, lastError: '' };
-    syncStatus('Нужно войти в свой профиль сервера.');
+    serverMeta = { connected: false, needsLogin: true, syncedAt: null, lastError: '' };
+    syncStatus('Сессия завершилась. Войди в личный кабинет МГЮА.');
     render();
-    throw new Error((body && body.detail) || 'Требуется вход в профиль');
+    throw new Error((body && body.detail) || 'Требуется вход в МГЮА');
   }
   if (!res.ok) {
     throw new Error((body && (body.detail || body.message)) || ('Ошибка сервера (' + res.status + ')'));
@@ -94,6 +94,16 @@ function ensureAltchaWidget() {
 
 function applyServerCampus(payload) {
   if (!payload || typeof payload !== 'object') return false;
+  if (payload.token) {
+    const prev = getServerUser();
+    if (prev && payload.user && prev.id !== payload.user.id) {
+      campus40 = { data: null, importedAt: null, last45: {}, periods46: {}, coverage46: [] };
+      saveCampus40();
+    }
+    setServerSession(payload.token, payload.user || prev || { id: 'me', label: 'Студент' });
+  } else if (payload.user && getServerToken()) {
+    setServerSession(getServerToken(), payload.user);
+  }
   serverMeta = {
     connected: !!payload.connected,
     needsLogin: !!payload.needsLogin,
@@ -118,98 +128,23 @@ function applyServerCampus(payload) {
     } catch (_) {}
   }
   syncStatus(payload.status || (payload.needsLogin
-    ? 'Подключи личный кабинет МГЮА для загрузки оценок и расписания.'
+    ? 'Войди в личный кабинет МГЮА для загрузки оценок и расписания.'
     : 'Данные синхронизированы с сервером.'));
   render();
   return true;
 }
 
-async function openProfileDialog() {
-  const existing = document.querySelector('dialog.mgua-srv-dialog');
-  if (existing) existing.close();
-  let profiles = [
-    { id: 'user1', label: 'Пользователь 1' },
-    { id: 'user2', label: 'Пользователь 2' }
-  ];
-  try {
-    const res = await fetch(SERVER_ORIGIN + '/api/profiles', { mode: 'cors', cache: 'no-store' });
-    if (res.ok) {
-      const j = await res.json();
-      if (Array.isArray(j.profiles) && j.profiles.length) profiles = j.profiles;
-    }
-  } catch (_) {}
-
-  const current = getServerUser();
-  const dialog = document.createElement('dialog');
-  dialog.className = 'theme-dialog mgua-srv-dialog';
-  dialog.innerHTML = `<div class="row between" style="margin-bottom:12px">
-    <div><div class="small">Сервер МГЮА</div><h2 style="margin:2px 0 0">Выбор профиля</h2></div>
-    <button class="plain" type="button" aria-label="Закрыть" onclick="this.closest('dialog').close()">✕</button>
-  </div>
-  <p class="note">Выбери свой профиль и введи личный код доступа. У каждого пользователя свои оценки, расписание и сессия МГЮА.</p>
-  <div class="stack" style="margin-top:14px">
-    <select id="srv-user-id">${profiles.map(p => `<option value="${esc(p.id)}" ${current && current.id === p.id ? 'selected' : ''}>${esc(p.label)}</option>`).join('')}</select>
-    <input id="srv-passcode" type="password" autocomplete="current-password" placeholder="Код доступа профиля">
-    <div id="srv-profile-err" class="note warn" role="alert"></div>
-    <button id="srv-profile-submit" class="primary wide" type="button">Войти в профиль</button>
-  </div>`;
-  document.body.appendChild(dialog);
-  dialog.addEventListener('close', () => dialog.remove(), { once: true });
-  dialog.showModal();
-
-  const submitBtn = dialog.querySelector('#srv-profile-submit');
-  const errEl = dialog.querySelector('#srv-profile-err');
-  const passInput = dialog.querySelector('#srv-passcode');
-  const selectEl = dialog.querySelector('#srv-user-id');
-
-  const doLogin = async () => {
-    const uid = selectEl.value;
-    const passcode = passInput.value.trim();
-    if (!passcode) { errEl.textContent = 'Введи код доступа.'; return; }
-    submitBtn.disabled = true;
-    errEl.textContent = '';
-    try {
-      const prevUser = getServerUser();
-      const res = await fetch(SERVER_ORIGIN + '/api/auth/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ user_id: uid, passcode }),
-        mode: 'cors'
-      });
-      const body = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(body.detail || 'Неверный код доступа');
-      if (prevUser && prevUser.id !== body.user.id) {
-        campus40 = { data: null, importedAt: null, last45: {}, periods46: {}, coverage46: [] };
-        saveCampus40();
-      }
-      setServerSession(body.token, body.user);
-      dialog.close();
-      await beginSync(false, false);
-    } catch (e) {
-      errEl.textContent = e.message || 'Не удалось войти.';
-    } finally {
-      submitBtn.disabled = false;
-    }
-  };
-  submitBtn.onclick = doLogin;
-  passInput.onkeydown = e => { if (e.key === 'Enter') doLogin(); };
-}
-
 async function openMsalDialog() {
-  if (!getServerToken()) {
-    await openProfileDialog();
-    return;
-  }
   const existing = document.querySelector('dialog.mgua-srv-dialog');
   if (existing) existing.close();
 
   const dialog = document.createElement('dialog');
   dialog.className = 'theme-dialog mgua-srv-dialog';
   dialog.innerHTML = `<div class="row between" style="margin-bottom:12px">
-    <div><div class="small">Личный кабинет lk.msal.ru</div><h2 style="margin:2px 0 0">Подключение МГЮА</h2></div>
+    <div><div class="small">Личный кабинет lk.msal.ru</div><h2 style="margin:2px 0 0">Вход в МГЮА</h2></div>
     <button class="plain" type="button" aria-label="Закрыть" onclick="this.closest('dialog').close()">✕</button>
   </div>
-  <p class="note">Введи логин и пароль от <b>lk.msal.ru</b> и пройди проверку ниже. Пароль не сохраняется — сервер хранит только сессию для автообновления.</p>
+  <p class="note">Введи логин и пароль от <b>lk.msal.ru</b> и пройди проверку ниже. Пароль не сохраняется — сервер хранит только твою отдельную сессию для автообновления.</p>
   <div class="stack" style="margin-top:12px">
     <input id="msal-user" type="text" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="Логин lk.msal.ru">
     <input id="msal-pass" type="password" autocomplete="current-password" placeholder="Пароль lk.msal.ru">
@@ -237,7 +172,7 @@ async function openMsalDialog() {
     try {
       const [_, challenge] = await Promise.all([
         ensureAltchaWidget(),
-        apiFetch('/api/msal/challenge')
+        apiFetch('/api/msal/challenge', { auth: false })
       ]);
       box.innerHTML = '';
       const widget = document.createElement('altcha-widget');
@@ -290,16 +225,11 @@ async function openMsalDialog() {
     try {
       const res = await apiFetch('/api/msal/login', {
         method: 'POST',
+        auth: false,
         body: { username, password, altcha: altchaPayload }
       });
       applyServerCampus(res);
       dialog.close();
-      // Refresh profile label if server auto-updated it from MSAL FIO
-      try {
-        const me = await apiFetch('/api/me');
-        if (me && me.id) setServerSession(getServerToken(), { id: me.id, label: me.label });
-        render();
-      } catch (_) {}
     } catch (e) {
       errEl.textContent = e.message || 'Не удалось войти в lk.msal.ru.';
       submitBtn.textContent = 'Войти и загрузить данные';
@@ -308,38 +238,23 @@ async function openMsalDialog() {
   };
 }
 
-async function disconnectMsal() {
-  if (!getServerToken()) return;
-  try {
-    await apiFetch('/api/msal/logout', { method: 'POST' });
-    serverMeta.connected = false;
-    serverMeta.needsLogin = true;
-    syncStatus('Сессия МГЮА на сервере отключена.');
-    render();
-  } catch (e) {
-    syncStatus(e.message || 'Не удалось отключить сессию.');
+async function logoutAccount() {
+  if (getServerToken()) {
+    try { await apiFetch('/api/msal/logout', { method: 'POST' }); } catch (_) {}
   }
-}
-
-function logoutProfile() {
   setServerSession(null, null);
-  serverMeta = { connected: false, needsLogin: false, syncedAt: null, lastError: '' };
+  serverMeta = { connected: false, needsLogin: true, syncedAt: null, lastError: '' };
   campus40 = { data: null, importedAt: null, last45: {}, periods46: {}, coverage46: [] };
   saveCampus40();
-  syncStatus('Вышли из профиля.');
+  syncStatus('Вышли из аккаунта МГЮА.');
   render();
-  openProfileDialog();
 }
 
 async function beginSync(interactive = false, forceRemote = true) {
-  if (!getServerToken()) {
-    syncStatus('Войди в свой профиль сервера.');
-    if (interactive || forceRemote) openProfileDialog();
+  if (interactive || !getServerToken()) {
+    if (interactive || forceRemote) openMsalDialog();
+    else syncStatus('Войди в личный кабинет МГЮА, чтобы загрузить оценки и расписание.');
     render();
-    return;
-  }
-  if (interactive) {
-    openMsalDialog();
     return;
   }
   if (syncActive) return;
@@ -362,26 +277,25 @@ async function beginSync(interactive = false, forceRemote = true) {
   }
 }
 
-function openCampus45() {
-  if (!getServerToken()) openProfileDialog();
-  else openMsalDialog();
-}
+function openCampus45() { openMsalDialog(); }
+function openProfileDialog() { openMsalDialog(); }
 
 function serverSyncView() {
   const user = getServerUser();
+  const hasToken = !!getServerToken();
   const stamps = campus40.last45 || {};
   const when = key => stamps[key] ? esc(new Date(stamps[key]).toLocaleString('ru-RU')) : 'Пока нет данных';
-  if (!user || !getServerToken()) {
+  if (!hasToken) {
     return `<div class="card">
-      <h3>Сервер МГЮА</h3>
-      <p id="sync-status" role="status">${esc(nativeStatus45 || 'Выбери свой профиль для доступа к оценкам и расписанию.')}</p>
-      <p class="note">Сервер сам обновляет журнал, модули, расписание и рейтинг с lk.msal.ru каждые 15 минут. Работает на iPhone, Windows и Android.</p>
-      <button class="primary wide" onclick="openProfileDialog()">Войти в профиль</button>
+      <h3>Личный кабинет МГЮА</h3>
+      <p id="sync-status" role="status">${esc(nativeStatus45 || 'Войди через свой аккаунт lk.msal.ru.')}</p>
+      <p class="note">Сервер сам обновляет журнал, модули, расписание и рейтинг каждые 15 минут. Пароль на сервере не хранится — у каждого студента своя изолированная сессия.</p>
+      <button class="primary wide" onclick="openCampus45()">Войти в МГЮА</button>
     </div>`;
   }
   return `<div class="card">
     <div class="row between">
-      <div><div class="small">Профиль сервера</div><h3 style="margin:2px 0 0">${esc(user.label || user.id)}</h3></div>
+      <div><div class="small">Личный кабинет МГЮА</div><h3 style="margin:2px 0 0">${esc((user && user.label) || 'Студент')}</h3></div>
       <span class="pill">${serverMeta.connected ? 'Подключён' : 'Нужен вход'}</span>
     </div>
     <p id="sync-status" role="status" style="margin-top:10px">${esc(nativeStatus45)}</p>
@@ -391,12 +305,9 @@ function serverSyncView() {
     <p class="note">Сервер обновляет данные из lk.msal.ru в фоне каждые 15 минут. Пароль от МГЮА на сервере не хранится.</p>
     <div class="stack" style="margin-top:12px">
       ${serverMeta.connected
-        ? '<button class="primary wide" onclick="beginSync(false, true)">Обновить данные сейчас</button><button class="secondary wide" onclick="openCampus45()">Переподключить МГЮА</button>'
-        : '<button class="primary wide" onclick="openCampus45()">Подключить личный кабинет МГЮА</button>'}
-      <div class="row">
-        <button class="plain wide" onclick="openProfileDialog()">Сменить профиль</button>
-        ${serverMeta.connected ? '<button class="plain wide" onclick="disconnectMsal()">Отключить МГЮА</button>' : '<button class="plain wide" onclick="logoutProfile()">Выйти</button>'}
-      </div>
+        ? '<button class="primary wide" onclick="beginSync(false, true)">Обновить данные сейчас</button><button class="secondary wide" onclick="openCampus45()">Войти заново / сменить аккаунт</button>'
+        : '<button class="primary wide" onclick="openCampus45()">Войти в МГЮА</button>'}
+      <button class="plain wide" onclick="logoutAccount()">Выйти из аккаунта</button>
     </div>
   </div>`;
 }
@@ -408,7 +319,7 @@ function startCampusSync() {
   if (getServerToken()) {
     beginSync(false, false);
   } else {
-    syncStatus('Войди в профиль сервера, чтобы загрузить оценки и расписание.');
+    syncStatus('Войди в личный кабинет МГЮА, чтобы загрузить оценки и расписание.');
   }
   const refresh = () => {
     if (!getServerToken() || Date.now() - syncStarted < 5 * 60 * 1000) return;

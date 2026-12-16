@@ -33,12 +33,12 @@ function webHelp() {
 
 homeSchedule52 = function() {
   if (campus40.last45?.schedule) return webAgenda();
-  const hasProfile = !!getServerToken();
-  const action = hasProfile
-    ? '<button class="primary wide" onclick="setCampus40(\'sync\')">Подключить МГЮА ›</button>'
-    : '<button class="primary wide" onclick="openProfileDialog()">Войти в профиль ›</button>';
+  const hasToken = !!getServerToken();
+  const action = hasToken
+    ? '<button class="primary wide" onclick="setCampus40(\'sync\')">Обновить данные ›</button>'
+    : '<button class="primary wide" onclick="openCampus45()">Войти в МГЮА ›</button>';
   return webAgenda().replace(/<div class="home-state52">[\s\S]*$/, `<div class="home-state52">
-    <b>${hasProfile ? 'Личный кабинет' : 'Войди в свой профиль'}</b>
+    <b>${hasToken ? 'Личный кабинет' : 'Подключи личный кабинет'}</b>
     <div id="sync-status" role="status">${esc(nativeStatus45 || 'После входа здесь появятся расписание, оценки и рейтинг.')}</div>
     </div>${action}</div>`);
 };

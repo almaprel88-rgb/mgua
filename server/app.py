@@ -1,4 +1,4 @@
-"""Two-user MGUA server: serves the web app, authenticates 2 isolated users, and syncs lk.msal.ru."""
+"""Multi-user MGUA server: SQLite storage for unlimited isolated students + lk.msal.ru API sync."""
 from __future__ import annotations
 
 import asyncio
@@ -11,6 +11,7 @@ import json
 import os
 from pathlib import Path
 import secrets
+import sqlite3
 import time
 from typing import Any
 
@@ -23,78 +24,113 @@ from msal_client import get_challenge, login_with_altcha, sync_msal_account
 
 DATA_DIR = Path(os.environ.get("MGUA_DATA_DIR", "/var/lib/mgua"))
 PUBLIC_DIR = Path(os.environ.get("MGUA_PUBLIC_DIR", "/opt/mgua/public"))
-CONFIG_PATH = DATA_DIR / "config.json"
+DB_PATH = DATA_DIR / "mgua.db"
+SECRET_PATH = DATA_DIR / "secret.key"
+
 SYNC_INTERVAL_SEC = int(os.environ.get("MGUA_SYNC_INTERVAL", "900"))
+ACTIVE_WINDOW_SEC = int(os.environ.get("MGUA_ACTIVE_WINDOW", str(14 * 86400)))
+MAX_CONCURRENT_SYNCS = int(os.environ.get("MGUA_MAX_CONCURRENT_SYNCS", "4"))
 TOKEN_TTL_SEC = 60 * 60 * 24 * 180  # 180 days
 
 _user_locks: dict[str, asyncio.Lock] = {}
-_login_attempts: dict[str, list[float]] = {}
+_rate_buckets: dict[str, list[float]] = {}
+_sync_sem = asyncio.Semaphore(MAX_CONCURRENT_SYNCS)
 _bg_task: asyncio.Task[Any] | None = None
+_SECRET: str = ""
 
 
-def _write_private(path: Path, payload: Any) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(path.suffix + ".tmp")
-    raw = json.dumps(payload, ensure_ascii=False, indent=2)
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            f.write(raw)
-    finally:
-        pass
-    os.replace(tmp, path)
-
-
-def _hash_passcode(passcode: str, salt_hex: str | None = None) -> str:
-    salt = bytes.fromhex(salt_hex) if salt_hex else secrets.token_bytes(16)
-    dk = hashlib.pbkdf2_hmac("sha256", passcode.encode("utf-8"), salt, 120_000)
-    return f"pbkdf2$120000${salt.hex()}${dk.hex()}"
-
-
-def _verify_passcode(passcode: str, stored: str) -> bool:
-    try:
-        scheme, iters_s, salt_hex, dk_hex = stored.split("$", 3)
-        if scheme != "pbkdf2":
-            return False
-        dk = hashlib.pbkdf2_hmac("sha256", passcode.encode("utf-8"), bytes.fromhex(salt_hex), int(iters_s))
-        return hmac.compare_digest(dk.hex(), dk_hex)
-    except Exception:
-        return False
-
-
-def _load_config() -> dict[str, Any]:
-    if CONFIG_PATH.exists():
-        return json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+def _load_secret() -> str:
+    global _SECRET
+    if _SECRET:
+        return _SECRET
     DATA_DIR.mkdir(parents=True, exist_ok=True)
-    # Generate initial 2-user config on first boot
-    p1 = os.environ.get("MGUA_USER1_PASS") or secrets.token_urlsafe(8)
-    p2 = os.environ.get("MGUA_USER2_PASS") or secrets.token_urlsafe(8)
-    cfg = {
-        "secret": secrets.token_hex(32),
-        "users": {
-            "user1": {"id": "user1", "label": "Пользователь 1", "passcode_hash": _hash_passcode(p1)},
-            "user2": {"id": "user2", "label": "Пользователь 2", "passcode_hash": _hash_passcode(p2)},
-        },
-    }
-    _write_private(CONFIG_PATH, cfg)
-    init_path = DATA_DIR / "initial_passcodes.txt"
-    fd = os.open(init_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    if SECRET_PATH.exists():
+        _SECRET = SECRET_PATH.read_text(encoding="utf-8").strip()
+        if len(_SECRET) >= 32:
+            return _SECRET
+    _SECRET = secrets.token_hex(32)
+    fd = os.open(SECRET_PATH, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w", encoding="utf-8") as f:
-        f.write(f"user1: {p1}\nuser2: {p2}\n")
-    return cfg
+        f.write(_SECRET + "\n")
+    return _SECRET
 
 
-def _sign_token(uid: str, secret: str) -> str:
+def _db() -> sqlite3.Connection:
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(DB_PATH, timeout=30.0)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA journal_mode=WAL")
+    conn.execute("PRAGMA synchronous=NORMAL")
+    return conn
+
+
+def _init_db() -> None:
+    _load_secret()
+    conn = _db()
+    try:
+        conn.executescript("""
+            CREATE TABLE IF NOT EXISTS users (
+                uid TEXT PRIMARY KEY,
+                label TEXT NOT NULL DEFAULT 'Студент',
+                cookies_json TEXT,
+                campus_json TEXT,
+                state_json TEXT,
+                connected INTEGER NOT NULL DEFAULT 0,
+                needs_login INTEGER NOT NULL DEFAULT 1,
+                synced_at TEXT,
+                last_error TEXT NOT NULL DEFAULT '',
+                last_seen REAL NOT NULL DEFAULT 0,
+                created_at REAL NOT NULL DEFAULT 0
+            );
+            CREATE INDEX IF NOT EXISTS idx_users_active
+                ON users(connected, needs_login, last_seen);
+        """)
+        conn.commit()
+    finally:
+        conn.close()
+    try:
+        os.chmod(DB_PATH, 0o600)
+    except OSError:
+        pass
+
+
+def _rate_limit(key: str, limit: int, window_sec: int = 60) -> None:
+    now = time.time()
+    hits = [t for t in _rate_buckets.get(key, []) if now - t < window_sec]
+    if len(hits) >= limit:
+        raise HTTPException(status_code=429, detail="Слишком много запросов. Подожди минуту.")
+    hits.append(now)
+    _rate_buckets[key] = hits
+    # Keep memory bounded if many unique IPs hit the server
+    if len(_rate_buckets) > 4096:
+        cutoff = now - window_sec
+        for k in [k for k, v in _rate_buckets.items() if not v or v[-1] < cutoff]:
+            _rate_buckets.pop(k, None)
+
+
+def _client_ip(request: Request) -> str:
+    fwd = request.headers.get("x-forwarded-for")
+    if fwd:
+        return fwd.split(",")[0].strip()
+    return request.client.host if request.client else "unknown"
+
+
+def _uid_for_username(username: str) -> str:
+    norm = username.strip().lower()
+    return hmac.new(_load_secret().encode("utf-8"), norm.encode("utf-8"), hashlib.sha256).hexdigest()[:24]
+
+
+def _sign_token(uid: str) -> str:
     payload = {"uid": uid, "exp": int(time.time()) + TOKEN_TTL_SEC}
     b = base64.urlsafe_b64encode(json.dumps(payload, separators=(",", ":")).encode("utf-8")).decode("ascii").rstrip("=")
-    sig = hmac.new(secret.encode("utf-8"), b.encode("ascii"), hashlib.sha256).hexdigest()
+    sig = hmac.new(_load_secret().encode("utf-8"), b.encode("ascii"), hashlib.sha256).hexdigest()
     return f"{b}.{sig}"
 
 
-def _verify_token(token: str, secret: str) -> str | None:
+def _verify_token(token: str) -> str | None:
     try:
         b, sig = token.split(".", 1)
-        expected = hmac.new(secret.encode("utf-8"), b.encode("ascii"), hashlib.sha256).hexdigest()
+        expected = hmac.new(_load_secret().encode("utf-8"), b.encode("ascii"), hashlib.sha256).hexdigest()
         if not hmac.compare_digest(sig, expected):
             return None
         pad = "=" * (-len(b) % 4)
@@ -106,101 +142,151 @@ def _verify_token(token: str, secret: str) -> str | None:
         return None
 
 
-def _user_dir(uid: str) -> Path:
-    return DATA_DIR / "users" / uid
-
-
-def _read_json(path: Path, default: Any = None) -> Any:
-    if not path.exists():
-        return default
-    try:
-        return json.loads(path.read_text(encoding="utf-8"))
-    except Exception:
-        return default
-
-
 def _get_lock(uid: str) -> asyncio.Lock:
-    if uid not in _user_locks:
-        _user_locks[uid] = asyncio.Lock()
-    return _user_locks[uid]
+    lock = _user_locks.get(uid)
+    if lock is None:
+        lock = asyncio.Lock()
+        _user_locks[uid] = lock
+    return lock
+
+
+def _get_user_row(uid: str) -> dict[str, Any] | None:
+    conn = _db()
+    try:
+        row = conn.execute("SELECT * FROM users WHERE uid = ?", (uid,)).fetchone()
+        return dict(row) if row else None
+    finally:
+        conn.close()
+
+
+def _touch_user(uid: str) -> None:
+    conn = _db()
+    try:
+        conn.execute("UPDATE users SET last_seen = ? WHERE uid = ?", (time.time(), uid))
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def _short_label(name: str, fallback: str = "Студент") -> str:
+    parts = [p for p in str(name or "").strip().split() if p]
+    if len(parts) >= 2:
+        return " ".join(parts[:2])[:60]
+    return (parts[0] if parts else fallback)[:60]
+
+
+def _campus_response(row: dict[str, Any] | None) -> dict[str, Any]:
+    if not row:
+        return {
+            "connected": False,
+            "needsLogin": True,
+            "status": "Войди в личный кабинет МГЮА.",
+            "syncedAt": None,
+            "lastError": "",
+            "data": None,
+            "periods46": {},
+            "coverage46": [],
+            "last45": {},
+        }
+    cached: dict[str, Any] = {}
+    if row.get("campus_json"):
+        try:
+            cached = json.loads(row["campus_json"])
+        except Exception:
+            cached = {}
+    return {
+        "connected": bool(row.get("connected")) and not bool(row.get("needs_login")),
+        "needsLogin": bool(row.get("needs_login")),
+        "status": cached.get("status") or (row.get("last_error") or ("Данные МГЮА обновлены." if row.get("connected") else "Войди в личный кабинет МГЮА.")),
+        "syncedAt": row.get("synced_at") or cached.get("syncedAt"),
+        "lastError": row.get("last_error") or "",
+        "data": cached.get("data"),
+        "periods46": cached.get("periods46") or {},
+        "coverage46": cached.get("coverage46") or [],
+        "last45": cached.get("last45") or {},
+        "user": {"id": row["uid"], "label": row.get("label") or "Студент"},
+    }
 
 
 async def _run_sync(uid: str) -> dict[str, Any]:
     async with _get_lock(uid):
-        udir = _user_dir(uid)
-        cookies = _read_json(udir / "cookies.json", [])
-        cached = _read_json(udir / "campus.json", {})
+        row = _get_user_row(uid)
+        if not row or not row.get("cookies_json"):
+            return _campus_response(row)
+        try:
+            cookies = json.loads(row["cookies_json"])
+        except Exception:
+            cookies = []
         if not cookies:
-            return {
-                "connected": False,
-                "needsLogin": True,
-                "status": "Личный кабинет МГЮА ещё не подключён.",
-                "syncedAt": cached.get("syncedAt"),
-                "lastError": "",
-                "data": cached.get("data"),
-                "periods46": cached.get("periods46") or {},
-                "coverage46": cached.get("coverage46") or [],
-                "last45": cached.get("last45") or {},
-            }
+            return _campus_response(row)
 
-        result = await sync_msal_account(cookies)
-        if result.get("ok"):
-            if result.get("cookies"):
-                _write_private(udir / "cookies.json", result["cookies"])
-            # Update display label if still default and student name is available
-            name = (result.get("data") or {}).get("profile", {}).get("name", "")
-            if name:
-                cfg = _load_config()
-                u = cfg["users"].get(uid)
-                if u and u.get("label", "").startswith("Пользователь "):
-                    parts = name.split()
-                    u["label"] = " ".join(parts[:2]) if len(parts) >= 2 else name
-                    _write_private(CONFIG_PATH, cfg)
+        async with _sync_sem:
+            result = await sync_msal_account(cookies)
 
-            stored = {
-                "connected": True,
-                "needsLogin": False,
-                "status": "Данные МГЮА обновлены с сервера.",
-                "syncedAt": result["syncedAt"],
-                "lastError": "",
-                "data": result["data"],
-                "periods46": result["periods46"],
-                "coverage46": result["coverage46"],
-                "last45": result["last45"],
-            }
-            _write_private(udir / "campus.json", stored)
-            return stored
-
-        needs_login = bool(result.get("needsLogin"))
-        err = str(result.get("error") or "Не удалось обновить данные.")
-        if needs_login and (udir / "cookies.json").exists():
-            (udir / "cookies.json").unlink(missing_ok=True)
-        out = {
-            "connected": not needs_login,
-            "needsLogin": needs_login,
-            "status": err,
-            "syncedAt": cached.get("syncedAt"),
-            "lastError": err,
-            "data": cached.get("data"),
-            "periods46": cached.get("periods46") or {},
-            "coverage46": cached.get("coverage46") or [],
-            "last45": cached.get("last45") or {},
-        }
-        _write_private(udir / "campus.json", out)
-        return out
+        conn = _db()
+        try:
+            if result.get("ok"):
+                new_cookies = json.dumps(result["cookies"], ensure_ascii=False) if result.get("cookies") else row["cookies_json"]
+                name = (result.get("data") or {}).get("profile", {}).get("name", "")
+                label = _short_label(name, row.get("label") or "Студент")
+                campus_payload = {
+                    "status": "Данные МГЮА обновлены с сервера.",
+                    "syncedAt": result["syncedAt"],
+                    "data": result["data"],
+                    "periods46": result["periods46"],
+                    "coverage46": result["coverage46"],
+                    "last45": result["last45"],
+                }
+                conn.execute(
+                    """UPDATE users
+                       SET label = ?, cookies_json = ?, campus_json = ?,
+                           connected = 1, needs_login = 0, synced_at = ?, last_error = ''
+                       WHERE uid = ?""",
+                    (label, new_cookies, json.dumps(campus_payload, ensure_ascii=False), result["syncedAt"], uid),
+                )
+                conn.commit()
+            else:
+                needs_login = 1 if result.get("needsLogin") else 0
+                err = str(result.get("error") or "Не удалось обновить данные.")
+                conn.execute(
+                    """UPDATE users
+                       SET cookies_json = CASE WHEN ? = 1 THEN NULL ELSE cookies_json END,
+                           connected = CASE WHEN ? = 1 THEN 0 ELSE connected END,
+                           needs_login = ?, last_error = ?
+                       WHERE uid = ?""",
+                    (needs_login, needs_login, needs_login, err, uid),
+                )
+                conn.commit()
+            updated = conn.execute("SELECT * FROM users WHERE uid = ?", (uid,)).fetchone()
+            return _campus_response(dict(updated) if updated else None)
+        finally:
+            conn.close()
 
 
 async def _background_loop() -> None:
-    await asyncio.sleep(20)
+    await asyncio.sleep(25)
     while True:
         try:
-            cfg = _load_config()
-            for uid in list(cfg.get("users", {}).keys()):
-                if (_user_dir(uid) / "cookies.json").exists():
-                    try:
-                        await _run_sync(uid)
-                    except Exception:
-                        pass
+            cutoff = time.time() - ACTIVE_WINDOW_SEC
+            conn = _db()
+            try:
+                rows = conn.execute(
+                    """SELECT uid FROM users
+                       WHERE connected = 1 AND needs_login = 0
+                         AND cookies_json IS NOT NULL AND last_seen >= ?
+                       ORDER BY last_seen DESC""",
+                    (cutoff,),
+                ).fetchall()
+                uids = [r["uid"] for r in rows]
+            finally:
+                conn.close()
+
+            for uid in uids:
+                try:
+                    await _run_sync(uid)
+                except Exception:
+                    pass
+                await asyncio.sleep(0.5)
         except Exception:
             pass
         await asyncio.sleep(SYNC_INTERVAL_SEC)
@@ -209,7 +295,7 @@ async def _background_loop() -> None:
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     global _bg_task
-    _load_config()
+    _init_db()
     _bg_task = asyncio.create_task(_background_loop())
     try:
         yield
@@ -218,7 +304,7 @@ async def lifespan(_app: FastAPI):
             _bg_task.cancel()
 
 
-app = FastAPI(title="MGUA Server", lifespan=lifespan)
+app = FastAPI(title="MGUA Multi-User Server", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -231,24 +317,15 @@ app.add_middleware(
 
 def current_user(authorization: str | None = Header(default=None)) -> str:
     if not authorization or not authorization.startswith("Bearer "):
-        raise HTTPException(status_code=401, detail="Требуется вход в профиль")
-    token = authorization[7:].strip()
-    cfg = _load_config()
-    uid = _verify_token(token, cfg["secret"])
-    if not uid or uid not in cfg["users"]:
-        raise HTTPException(status_code=401, detail="Сессия недействительна")
+        raise HTTPException(status_code=401, detail="Войди в личный кабинет МГЮА")
+    uid = _verify_token(authorization[7:].strip())
+    if not uid:
+        raise HTTPException(status_code=401, detail="Сессия недействительна — войди снова")
+    row = _get_user_row(uid)
+    if not row:
+        raise HTTPException(status_code=401, detail="Сессия не найдена — войди снова")
+    _touch_user(uid)
     return uid
-
-
-class ProfileLoginReq(BaseModel):
-    user_id: str = Field(..., min_length=1, max_length=32)
-    passcode: str = Field(..., min_length=1, max_length=128)
-
-
-class ProfileUpdateReq(BaseModel):
-    label: str | None = Field(default=None, min_length=1, max_length=60)
-    old_passcode: str | None = Field(default=None, max_length=128)
-    new_passcode: str | None = Field(default=None, min_length=4, max_length=128)
 
 
 class MsalLoginReq(BaseModel):
@@ -264,73 +341,24 @@ class UserStateReq(BaseModel):
 
 @app.get("/api/health")
 async def health():
-    return {"ok": True, "serverTime": datetime.now(timezone.utc).isoformat()}
-
-
-@app.get("/api/profiles")
-async def list_profiles():
-    cfg = _load_config()
+    conn = _db()
+    try:
+        total = conn.execute("SELECT COUNT(*) FROM users").fetchone()[0]
+        active = conn.execute("SELECT COUNT(*) FROM users WHERE connected = 1 AND needs_login = 0").fetchone()[0]
+    finally:
+        conn.close()
     return {
-        "profiles": [
-            {"id": u["id"], "label": u["label"]}
-            for u in cfg["users"].values()
-        ]
+        "ok": True,
+        "mode": "multi-user",
+        "users": total,
+        "connectedUsers": active,
+        "serverTime": datetime.now(timezone.utc).isoformat(),
     }
-
-
-@app.post("/api/auth/login")
-async def profile_login(body: ProfileLoginReq, request: Request):
-    ip = request.client.host if request.client else "unknown"
-    now = time.time()
-    recent = [t for t in _login_attempts.get(ip, []) if now - t < 60]
-    if len(recent) >= 12:
-        raise HTTPException(status_code=429, detail="Слишком много попыток. Подожди минуту.")
-    recent.append(now)
-    _login_attempts[ip] = recent
-
-    cfg = _load_config()
-    u = cfg["users"].get(body.user_id)
-    if not u or not _verify_passcode(body.passcode, u["passcode_hash"]):
-        raise HTTPException(status_code=403, detail="Неверный код доступа")
-
-    token = _sign_token(u["id"], cfg["secret"])
-    return {"token": token, "user": {"id": u["id"], "label": u["label"]}}
-
-
-@app.get("/api/me")
-async def get_me(uid: str = Depends(current_user)):
-    cfg = _load_config()
-    u = cfg["users"][uid]
-    udir = _user_dir(uid)
-    cached = _read_json(udir / "campus.json", {})
-    has_cookies = (udir / "cookies.json").exists()
-    return {
-        "id": u["id"],
-        "label": u["label"],
-        "connected": has_cookies and not cached.get("needsLogin"),
-        "needsLogin": not has_cookies or bool(cached.get("needsLogin")),
-        "syncedAt": cached.get("syncedAt"),
-        "lastError": cached.get("lastError") or "",
-    }
-
-
-@app.post("/api/me/profile")
-async def update_profile(body: ProfileUpdateReq, uid: str = Depends(current_user)):
-    cfg = _load_config()
-    u = cfg["users"][uid]
-    if body.label:
-        u["label"] = body.label.strip()[:60]
-    if body.new_passcode:
-        if not body.old_passcode or not _verify_passcode(body.old_passcode, u["passcode_hash"]):
-            raise HTTPException(status_code=403, detail="Неверный текущий код доступа")
-        u["passcode_hash"] = _hash_passcode(body.new_passcode)
-    _write_private(CONFIG_PATH, cfg)
-    return {"ok": True, "user": {"id": u["id"], "label": u["label"]}}
 
 
 @app.get("/api/msal/challenge")
-async def msal_challenge(uid: str = Depends(current_user)):
-    _ = uid
+async def msal_challenge(request: Request):
+    _rate_limit("ch:" + _client_ip(request), limit=20, window_sec=60)
     try:
         return await get_challenge()
     except Exception as e:
@@ -338,47 +366,76 @@ async def msal_challenge(uid: str = Depends(current_user)):
 
 
 @app.post("/api/msal/login")
-async def msal_login(body: MsalLoginReq, uid: str = Depends(current_user)):
-    # Forward credentials + human-completed Altcha once; password is never stored.
-    ok, cookies, _user_data, err = await login_with_altcha(body.username.strip(), body.password, body.altcha)
+async def msal_login(body: MsalLoginReq, request: Request):
+    _rate_limit("login:" + _client_ip(request), limit=12, window_sec=60)
+    username = body.username.strip()
+    ok, cookies, user_data, err = await login_with_altcha(username, body.password, body.altcha)
     if not ok:
         raise HTTPException(status_code=401, detail=err or "Неверный логин, пароль или проверка")
-    udir = _user_dir(uid)
-    _write_private(udir / "cookies.json", cookies)
+
+    uid = _uid_for_username(username)
+    label = _short_label((user_data or {}).get("name") or "", "Студент")
+    now = time.time()
+    cookies_str = json.dumps(cookies, ensure_ascii=False)
+
+    conn = _db()
+    try:
+        existing = conn.execute("SELECT uid, label FROM users WHERE uid = ?", (uid,)).fetchone()
+        if existing:
+            conn.execute(
+                """UPDATE users
+                   SET label = CASE WHEN ? != 'Студент' THEN ? ELSE label END,
+                       cookies_json = ?, connected = 1, needs_login = 0,
+                       last_error = '', last_seen = ?
+                   WHERE uid = ?""",
+                (label, label, cookies_str, now, uid),
+            )
+        else:
+            conn.execute(
+                """INSERT INTO users (uid, label, cookies_json, connected, needs_login, last_seen, created_at)
+                   VALUES (?, ?, ?, 1, 0, ?, ?)""",
+                (uid, label, cookies_str, now, now),
+            )
+        conn.commit()
+    finally:
+        conn.close()
+
     synced = await _run_sync(uid)
+    token = _sign_token(uid)
+    synced["token"] = token
     return synced
+
+
+@app.get("/api/me")
+async def get_me(uid: str = Depends(current_user)):
+    row = _get_user_row(uid)
+    return {
+        "id": uid,
+        "label": (row or {}).get("label") or "Студент",
+        "connected": bool((row or {}).get("connected")) and not bool((row or {}).get("needs_login")),
+        "needsLogin": bool((row or {}).get("needs_login")),
+        "syncedAt": (row or {}).get("synced_at"),
+        "lastError": (row or {}).get("last_error") or "",
+    }
 
 
 @app.post("/api/msal/logout")
 async def msal_logout(uid: str = Depends(current_user)):
-    udir = _user_dir(uid)
-    (udir / "cookies.json").unlink(missing_ok=True)
-    cached = _read_json(udir / "campus.json", {})
-    cached["connected"] = False
-    cached["needsLogin"] = True
-    cached["status"] = "Сессия МГЮА отключена."
-    _write_private(udir / "campus.json", cached)
+    conn = _db()
+    try:
+        conn.execute(
+            "UPDATE users SET cookies_json = NULL, connected = 0, needs_login = 1, last_error = 'Сессия отключена.' WHERE uid = ?",
+            (uid,),
+        )
+        conn.commit()
+    finally:
+        conn.close()
     return {"ok": True}
 
 
 @app.get("/api/campus")
 async def get_campus(uid: str = Depends(current_user)):
-    udir = _user_dir(uid)
-    has_cookies = (udir / "cookies.json").exists()
-    cached = _read_json(udir / "campus.json", None)
-    if cached is None:
-        return {
-            "connected": has_cookies,
-            "needsLogin": not has_cookies,
-            "status": "Подключи личный кабинет МГЮА." if not has_cookies else "Готово к обновлению.",
-            "syncedAt": None,
-            "lastError": "",
-            "data": None,
-            "periods46": {},
-            "coverage46": [],
-            "last45": {},
-        }
-    return cached
+    return _campus_response(_get_user_row(uid))
 
 
 @app.post("/api/campus/sync")
@@ -388,19 +445,35 @@ async def trigger_sync(uid: str = Depends(current_user)):
 
 @app.get("/api/user-state")
 async def get_user_state(uid: str = Depends(current_user)):
-    st = _read_json(_user_dir(uid) / "state.json", {})
-    return st
+    row = _get_user_row(uid)
+    if not row or not row.get("state_json"):
+        return {}
+    try:
+        return json.loads(row["state_json"])
+    except Exception:
+        return {}
 
 
 @app.put("/api/user-state")
 async def put_user_state(body: UserStateReq, uid: str = Depends(current_user)):
-    st = _read_json(_user_dir(uid) / "state.json", {})
+    row = _get_user_row(uid)
+    st: dict[str, Any] = {}
+    if row and row.get("state_json"):
+        try:
+            st = json.loads(row["state_json"])
+        except Exception:
+            st = {}
     if body.store is not None:
         st["store"] = body.store
     if body.tasks is not None:
         st["tasks"] = body.tasks
     st["updatedAt"] = datetime.now(timezone.utc).isoformat()
-    _write_private(_user_dir(uid) / "state.json", st)
+    conn = _db()
+    try:
+        conn.execute("UPDATE users SET state_json = ? WHERE uid = ?", (json.dumps(st, ensure_ascii=False), uid))
+        conn.commit()
+    finally:
+        conn.close()
     return {"ok": True, "updatedAt": st["updatedAt"]}
 
 
@@ -408,7 +481,7 @@ async def put_user_state(body: UserStateReq, uid: str = Depends(current_user)):
 async def index_page():
     index_file = PUBLIC_DIR / "index.html"
     if not index_file.exists():
-        return JSONResponse({"ok": True, "message": "MGUA API is running, public UI not uploaded yet"})
+        return JSONResponse({"ok": True, "message": "MGUA Multi-User API is running"})
     return FileResponse(index_file, media_type="text/html; charset=utf-8")
 
 
