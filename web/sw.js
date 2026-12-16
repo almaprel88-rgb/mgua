@@ -22,7 +22,20 @@ self.addEventListener('fetch', event => {
   const target = url.origin + url.pathname === scope ? assets[0] : url.href;
   if (!assets.includes(target)) return;
   event.respondWith((async () => {
-    const cached = await (await caches.open(version)).match(target);
+    const cache = await caches.open(version);
+    const isHtml = target === assets[0] || url.pathname.endsWith('/') || url.pathname.endsWith('.html');
+    if (isHtml) {
+      try {
+        const fresh = await fetch(new Request(target, { cache: 'no-cache' }));
+        if (fresh && fresh.ok) {
+          cache.put(target, fresh.clone()).catch(() => {});
+          return fresh;
+        }
+      } catch (_) {}
+      const cached = await cache.match(target);
+      return cached || fetch(event.request);
+    }
+    const cached = await cache.match(target);
     return cached || fetch(event.request);
   })());
 });

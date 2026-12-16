@@ -37,5 +37,13 @@ function webTint() {
 webTint();
 new MutationObserver(webTint).observe(document.documentElement, { attributeFilter: ['data-theme'] });
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).catch(() => {});
+  let reloaded = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (reloaded) return;
+    reloaded = true;
+    location.reload();
+  });
+  navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' })
+    .then(reg => { try { reg.update(); } catch (_) {} })
+    .catch(() => {});
 }
