@@ -337,7 +337,7 @@
 
     const periodSeg = available.length > 1
       ? `<div class="seg60" style="margin-bottom:14px">${available.map(p =>
-          `<button aria-pressed="${p === active}" onclick="setPeriod46('${esc(p)}')">${esc(p)}</button>`
+          `<button aria-pressed="${p === active}" onclick="choosePeriod46('${esc(p)}')">${esc(p)}</button>`
         ).join('')}</div>`
       : (active ? `<div class="small" style="margin-bottom:10px">${esc(active)}</div>` : '');
 
