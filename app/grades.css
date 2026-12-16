@@ -10,8 +10,8 @@
 .module54{background:var(--soft);padding:12px;border-radius:14px;overflow-wrap:anywhere;display:grid;gap:6px}
 .module54 .small{color:var(--text);opacity:.8}
 .module54 strong{font-size:20px;line-height:1.1}
-.lesson54{display:grid;grid-template-columns:66px minmax(0,1fr) auto;align-items:center;gap:10px;border-top:1px solid var(--line);padding:11px 0}
-.lesson54 time{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.lesson54{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:10px;border-top:1px solid var(--line);padding:11px 0}
+.lesson54 time{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
 .lesson54 .small{line-height:1.45;margin-top:3px}
 .lesson54>div{overflow-wrap:anywhere}
 .lesson54>b.absent{background:#ffead8;color:#84390b;font-size:13px}
