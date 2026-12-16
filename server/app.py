@@ -20,6 +20,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field
 
+from ai_engine import detect_subject, format_lecture_markdown, ocr_image_data_url, solve_or_process
 from msal_client import get_challenge, login_with_altcha, sync_msal_account
 
 DATA_DIR = Path(os.environ.get("MGUA_DATA_DIR", "/var/lib/mgua"))
@@ -84,6 +85,17 @@ def _init_db() -> None:
             );
             CREATE INDEX IF NOT EXISTS idx_users_active
                 ON users(connected, needs_login, last_seen);
+            CREATE TABLE IF NOT EXISTS lectures (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                uid TEXT NOT NULL,
+                subject TEXT NOT NULL,
+                title TEXT NOT NULL,
+                content_md TEXT NOT NULL,
+                summary TEXT NOT NULL DEFAULT '',
+                created_at TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_lectures_uid_subj
+                ON lectures(uid, subject, created_at DESC);
         """)
         conn.commit()
     finally:
@@ -339,6 +351,22 @@ class UserStateReq(BaseModel):
     tasks: list[dict[str, Any]] | None = None
 
 
+class AiChatReq(BaseModel):
+    message: str = Field(default="", max_length=12000)
+    mode: str = Field(default="auto", max_length=24)
+    subject: str = Field(default="", max_length=180)
+    images: list[str] = Field(default_factory=list, max_length=4)
+    history: list[dict[str, str]] = Field(default_factory=list, max_length=12)
+    user_subjects: list[str] = Field(default_factory=list, max_length=80)
+
+
+class LectureCreateReq(BaseModel):
+    subject: str = Field(default="", max_length=180)
+    raw_text: str = Field(default="", max_length=30000)
+    images: list[str] = Field(default_factory=list, max_length=4)
+    user_subjects: list[str] = Field(default_factory=list, max_length=80)
+
+
 @app.get("/api/health")
 async def health():
     conn = _db()
@@ -475,6 +503,131 @@ async def put_user_state(body: UserStateReq, uid: str = Depends(current_user)):
     finally:
         conn.close()
     return {"ok": True, "updatedAt": st["updatedAt"]}
+
+
+def _user_subjects_list(uid: str, extra: list[str] | None = None) -> list[str]:
+    names: list[str] = []
+    seen: set[str] = set()
+    row = _get_user_row(uid)
+    if row and row.get("campus_json"):
+        try:
+            data = json.loads(row["campus_json"]).get("data") or {}
+            for x in (data.get("subjects") or []):
+                n = str(x.get("name") or "").strip()
+                if n and n.lower() not in seen:
+                    seen.add(n.lower())
+                    names.append(n)
+            for x in (data.get("schedule") or []):
+                n = str(x.get("subject") or "").strip()
+                if n and n.lower() not in seen:
+                    seen.add(n.lower())
+                    names.append(n)
+        except Exception:
+            pass
+    for n in (extra or []):
+        n = str(n or "").strip()
+        if n and n.lower() not in seen:
+            seen.add(n.lower())
+            names.append(n)
+    return names
+
+
+def _list_user_lectures(uid: str, subject: str | None = None) -> list[dict[str, Any]]:
+    conn = _db()
+    try:
+        if subject:
+            rows = conn.execute(
+                "SELECT id, subject, title, content_md, summary, created_at FROM lectures WHERE uid = ? AND subject = ? ORDER BY id DESC",
+                (uid, subject),
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                "SELECT id, subject, title, content_md, summary, created_at FROM lectures WHERE uid = ? ORDER BY id DESC LIMIT 200",
+                (uid,),
+            ).fetchall()
+        return [dict(r) for r in rows]
+    finally:
+        conn.close()
+
+
+def _save_lecture(uid: str, subject: str, title: str, content_md: str, summary: str) -> dict[str, Any]:
+    created_at = datetime.now(timezone.utc).isoformat()
+    conn = _db()
+    try:
+        cur = conn.execute(
+            "INSERT INTO lectures (uid, subject, title, content_md, summary, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+            (uid, subject, title, content_md, summary, created_at),
+        )
+        conn.commit()
+        return {
+            "id": cur.lastrowid,
+            "subject": subject,
+            "title": title,
+            "content_md": content_md,
+            "summary": summary,
+            "created_at": created_at,
+        }
+    finally:
+        conn.close()
+
+
+@app.get("/api/lectures")
+async def api_list_lectures(subject: str | None = None, uid: str = Depends(current_user)):
+    return {"ok": True, "lectures": _list_user_lectures(uid, subject)}
+
+
+@app.post("/api/lectures")
+async def api_create_lecture(body: LectureCreateReq, request: Request, uid: str = Depends(current_user)):
+    _rate_limit("lec:" + uid, limit=20, window_sec=60)
+    parts = [body.raw_text.strip()] if body.raw_text.strip() else []
+    for img in body.images[:4]:
+        if len(img) <= 3_500_000:
+            txt = await asyncio.to_thread(ocr_image_data_url, img)
+            if txt:
+                parts.append(txt)
+    combined = "\n\n".join(parts).strip()
+    if not combined:
+        raise HTTPException(status_code=400, detail="Не удалось получить текст лекции.")
+    subjects = _user_subjects_list(uid, body.user_subjects)
+    subj = detect_subject(combined, subjects, explicit_subject=body.subject)
+    title, md, summary = format_lecture_markdown(combined, subj)
+    saved = _save_lecture(uid, subj, title, md, summary)
+    return {"ok": True, "lecture": saved}
+
+
+@app.delete("/api/lectures/{lecture_id}")
+async def api_delete_lecture(lecture_id: int, uid: str = Depends(current_user)):
+    conn = _db()
+    try:
+        cur = conn.execute("DELETE FROM lectures WHERE id = ? AND uid = ?", (lecture_id, uid))
+        conn.commit()
+        if cur.rowcount == 0:
+            raise HTTPException(status_code=404, detail="Лекция не найдена")
+        return {"ok": True}
+    finally:
+        conn.close()
+
+
+@app.post("/api/ai/chat")
+async def api_ai_chat(body: AiChatReq, request: Request, uid: str = Depends(current_user)):
+    _rate_limit("ai:" + uid, limit=25, window_sec=60)
+    safe_images = [img for img in body.images[:4] if isinstance(img, str) and img.startswith("data:image/") and len(img) <= 3_500_000]
+    subjects = _user_subjects_list(uid, body.user_subjects)
+    lectures = _list_user_lectures(uid)
+    res = await solve_or_process(
+        message=body.message,
+        mode=body.mode,
+        subject=body.subject,
+        images=safe_images,
+        history=body.history,
+        lectures=lectures,
+        user_subjects=subjects,
+    )
+    if res.get("action") == "publish_lecture" and isinstance(res.get("lecture"), dict):
+        lec = res["lecture"]
+        saved = _save_lecture(uid, lec["subject"], lec["title"], lec["content_md"], lec.get("summary") or "")
+        res["lecture"] = saved
+    return res
 
 
 @app.get("/")

@@ -235,7 +235,14 @@
     }
     const rbtn = document.getElementById('hdr-sync60');
     if (rbtn) rbtn.classList.toggle('spinning', !!syncActive);
+    requestAnimationFrame(() => {
+      const rect = hdr.getBoundingClientRect();
+      if (rect.bottom > 40) {
+        document.documentElement.style.setProperty('--rail-top70', Math.ceil(rect.bottom + 12) + 'px');
+      }
+    });
   }
+  window.addEventListener('resize', updateHeader60);
 
   // Clean 5-tab mobile dock / 7-item desktop Liquid Glass rail
   nav = function() {
