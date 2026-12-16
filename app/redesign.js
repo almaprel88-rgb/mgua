@@ -1,5 +1,64 @@
-// 6.0 — Clean Modern MGUA UX & Views (unified across Web/iPhone, Windows, Android)
+// 7.0 — Liquid Glass UX, Sapphire-Cyan Palette, Live Class Status, Month Calendar & Progress Bars
 (() => {
+  const GLASS_PALETTES = [
+    ['ocean', 'Сапфир', 204, 178, 224],
+    ['jade', 'Изумруд', 158, 184, 132],
+    ['ice', 'Ледник', 190, 212, 168],
+    ['graphite', 'Титан', 215, 200, 228],
+    ['sunset', 'Янтарь', 28, 352, 46],
+    ['rose', 'Коралл', 344, 14, 320],
+    ['lavender', 'Лаванда', 262, 218, 294]
+  ];
+
+  // One-time migration from legacy violet default ('aurora') to fresh Sapphire-Cyan Liquid Glass
+  if (!store.v7LiquidGlass) {
+    if (!store.palette || store.palette === 'aurora') store.palette = 'ocean';
+    store.v7LiquidGlass = true;
+    save();
+  }
+
+  applyTheme = function() {
+    const p = GLASS_PALETTES.find(x => x[0] === store.palette) || GLASS_PALETTES[0];
+    const root = document.documentElement;
+    root.dataset.theme = store.theme === 'system' ? (media.matches ? 'dark' : 'light') : (store.theme === 'dark' ? 'dark' : 'light');
+    root.style.setProperty('--h', p[2]);
+    root.style.setProperty('--h2', p[3]);
+    root.style.setProperty('--h3', p[4]);
+    if (p[0] === 'graphite') root.style.setProperty('--sat', '16%');
+    else root.style.removeProperty('--sat');
+    save();
+    const current = $('themeCurrent');
+    if (current) current.textContent = p[1] + ' · ' + (modes.find(x => x[0] === store.theme) || modes[0])[1];
+  };
+
+  theme = function() {
+    const dlg = $('themeDialog');
+    dlg.innerHTML = `<div class="row between" style="margin-bottom:10px">
+      <div><div class="small">Жидкое стекло</div><h2 id="themeTitle" style="margin:2px 0 0">Оформление</h2></div>
+      <button class="plain" onclick="closeTheme()" aria-label="Закрыть">✕</button>
+    </div>
+    <p class="note">Выбери режим и оттенок жидкого стекла. Изменения применяются мгновенно.</p>
+    <div class="seg60" style="width:100%;display:grid;grid-template-columns:repeat(3,1fr);margin:12px 0 18px">
+      ${modes.map(([v, t]) => `<button aria-pressed="${store.theme === v}" onclick="chooseMode('${v}')">${t}</button>`).join('')}
+    </div>
+    <h3 style="margin-bottom:10px">Цветовая палитра</h3>
+    <div class="theme-grid">
+      ${GLASS_PALETTES.map(([v, t, h, h2, h3]) => `<button class="palette" aria-pressed="${(store.palette || 'ocean') === v}" onclick="choosePalette('${v}')">
+        <span class="swatch" style="--ph:${h};--ph2:${h2};--ph3:${h3};--ps:${v === 'graphite' ? '16%' : '86%'}"></span>
+        <span>${t}</span>
+      </button>`).join('')}
+    </div>
+    <button class="primary wide" style="margin-top:18px" onclick="closeTheme()">Готово</button>`;
+    if (!dlg.open) {
+      if (typeof dlg.showModal === 'function') dlg.showModal();
+      else dlg.setAttribute('open', '');
+    }
+  };
+
+  window.pickPalette70 = v => { store.palette = v; applyTheme(); render(); };
+  window.pickMode70 = v => { store.theme = v; applyTheme(); render(); };
+  applyTheme();
+
   const ICONS60 = {
     home: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5.5v-6.5h-5V21H4a1 1 0 0 1-1-1z"/></svg>',
     schedule: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="16.5" rx="3"/><path d="M8 2.5v4M16 2.5v4M3 9.5h18"/></svg>',
@@ -13,6 +72,9 @@
     stats: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 18 9 13l4 3 7-8"/><path d="M16 8h4v4"/></svg>'
   };
 
+  let monthCalOpen70 = false;
+  window.toggleMonthCal70 = () => { monthCalOpen70 = !monthCalOpen70; render(); };
+
   // Default to 1st semester of the student's current/latest course on initial load
   activePeriod46 = function(d) {
     const available = periods46(d);
@@ -22,6 +84,68 @@
     const firstSem = available.find(p => p === `${maxCourse} курс, 1 семестр`);
     return firstSem || available.find(p => /,\s*1\s*семестр$/i.test(p)) || available[0] || `${maxCourse} курс, 1 семестр`;
   };
+
+  function mskMinutes70() {
+    try {
+      const parts = new Intl.DateTimeFormat('en-GB', {
+        timeZone: 'Europe/Moscow', hour: '2-digit', minute: '2-digit', hour12: false
+      }).format(new Date()).split(':');
+      return Number(parts[0]) * 60 + Number(parts[1]);
+    } catch (_) {
+      const n = new Date();
+      return n.getHours() * 60 + n.getMinutes();
+    }
+  }
+
+  function parseRangeMin70(timeStr) {
+    const ms = String(timeStr || '').match(/(\d{1,2}):(\d{2})/g);
+    if (!ms || !ms.length) return null;
+    const toM = s => { const [h, m] = s.split(':').map(Number); return h * 60 + m; };
+    const start = toM(ms[0]);
+    const end = ms[1] ? toM(ms[1]) : start + 80;
+    return { start, end, startStr: ms[0], endStr: ms[1] || '' };
+  }
+
+  function isLessonNow70(x) {
+    if (x.date !== date40()) return false;
+    const r = parseRangeMin70(x.time);
+    if (!r) return false;
+    const now = mskMinutes70();
+    return now >= r.start && now <= r.end;
+  }
+
+  function liveStatusBanner70(d) {
+    const today = date40();
+    const now = mskMinutes70();
+    const todayItems = d.schedule.filter(x => x.date === today).sort((a, b) => a.time.localeCompare(b.time));
+    for (const x of todayItems) {
+      const r = parseRangeMin70(x.time);
+      if (!r) continue;
+      if (now >= r.start && now <= r.end) {
+        const left = r.end - now;
+        return `<div class="live-banner70 now">
+          <div class="live-left70"><span class="pulse70"></span><div><b>Идёт сейчас · ${esc(x.subject)}</b> <span class="muted70">до ${esc(r.endStr)} (${left} мин)${x.room ? ' · ' + esc(x.room) : ''}</span></div></div>
+          <button class="plain" style="padding:6px 11px!important;font-size:12px!important" onclick="showSchedule48('${today}')">Пара ›</button>
+        </div>`;
+      }
+      if (r.start > now) {
+        const diff = r.start - now;
+        const when = diff < 60 ? `через ${diff} мин` : `через ${Math.floor(diff / 60)} ч ${diff % 60 ? (diff % 60) + ' мин' : ''}`.trim();
+        return `<div class="live-banner70">
+          <div class="live-left70"><span class="status-dot60 ok"></span><div><b>Следующая пара ${esc(when)}</b> <span class="muted70">· ${esc(r.startStr)} · ${esc(x.subject)}${x.room ? ' · ' + esc(x.room) : ''}</span></div></div>
+        </div>`;
+      }
+    }
+    const tomorrow = date40(1);
+    const tmrItems = d.schedule.filter(x => x.date === tomorrow).sort((a, b) => a.time.localeCompare(b.time));
+    if (todayItems.length && tmrItems.length) {
+      const first = tmrItems[0];
+      return `<div class="live-banner70">
+        <div class="live-left70"><span class="status-dot60 ok"></span><div><b>На сегодня пары завершены</b> <span class="muted70">· Завтра в ${esc(String(first.time || '').split(/[–-]/)[0].trim())} — ${esc(first.subject)}</span></div></div>
+      </div>`;
+    }
+    return '';
+  }
 
   function firstName60() {
     const full = (data40().profile && data40().profile.name) || (getServerUser && getServerUser()?.label) || '';
@@ -37,16 +161,15 @@
     return full.slice(0, 2).toUpperCase();
   }
 
-  function avgBars60(subjects) {
+  function avgBarsNum60(subjects) {
     const nums = subjects.map(s => {
       const d = detail49(s) || {};
       const raw = d.bars === '' || d.bars == null ? s.current : d.bars;
       const n = parseFloat(String(raw ?? '').replace(',', '.'));
       return Number.isFinite(n) ? n : null;
     }).filter(n => n !== null);
-    if (!nums.length) return '—';
-    const avg = nums.reduce((a, b) => a + b, 0) / nums.length;
-    return avg.toFixed(1).replace('.', ',');
+    if (!nums.length) return null;
+    return nums.reduce((a, b) => a + b, 0) / nums.length;
   }
 
   function lessonKind60(type) {
@@ -61,14 +184,16 @@
     const tStart = (parts[0] || '—').trim();
     const tEnd = (parts[1] || '').trim();
     const kind = lessonKind60(x.type);
+    const now = isLessonNow70(x);
     const typeShort = String(x.type || '')
       .replace(/Практические и семинарские занятия/i, 'Семинар')
       .replace(/Чтение лекций/i, 'Лекция');
-    return `<div class="lesson60 ${kind}">
+    return `<div class="lesson60 ${kind} ${now ? 'is-now70' : ''}">
       <div class="lesson-time60">${esc(tStart)}${tEnd ? '<small>' + esc(tEnd) + '</small>' : ''}</div>
       <div class="lesson-body60">
         <b>${esc(x.subject)}</b>
         <div class="lesson-meta60">
+          ${now ? '<span class="tag60 now-tag70">● Сейчас</span>' : ''}
           ${x.room ? '<span class="tag60">' + esc(x.room) + '</span>' : ''}
           ${typeShort ? '<span class="tag60">' + esc(typeShort) + '</span>' : ''}
         </div>
@@ -112,7 +237,7 @@
     if (rbtn) rbtn.classList.toggle('spinning', !!syncActive);
   }
 
-  // Clean 5-tab mobile / 7-item desktop navigation
+  // Clean 5-tab mobile dock / 7-item desktop Liquid Glass rail
   nav = function() {
     updateHeader60();
     const isSched = view === 'campus' && campusTab40 === 'schedule';
@@ -135,7 +260,6 @@
     ).join('');
   };
 
-  // Focused, clutter-free Home dashboard
   homeSchedule52 = function() {
     const d = data40();
     const day = date40(homeDay52);
@@ -178,22 +302,26 @@
   };
 
   home = function() {
-    const d = journalView46(data40());
     const full = data40();
+    const d = journalView46(full);
     const name = firstName60();
     const hasToken = typeof getServerToken === 'function' && !!getServerToken();
     const connected = hasToken && serverMeta.connected;
     const ratingVal = full.profile?.rating ? String(full.profile.rating).replace('.', ',') : '—';
-    const avgVal = avgBars60(d.subjects);
+    const avgNum = avgBarsNum60(d.subjects);
+    const avgVal = avgNum !== null ? avgNum.toFixed(1).replace('.', ',') : '—';
+    const avgPct = avgNum !== null ? Math.min(100, Math.max(4, Math.round((avgNum / 60) * 100))) : 0;
+    const avgCls = avgNum === null ? '' : avgNum >= 40 ? 'good' : avgNum >= 20 ? 'mid' : 'low';
     const totalSubj = d.subjects.length;
     const admitted = d.subjects.filter(s => /^допущ/i.test(String(s.admission || ''))).length;
     const admText = totalSubj ? (admitted + ' / ' + totalSubj) : '—';
+    const admPct = totalSubj ? Math.round((admitted / totalSubj) * 100) : 0;
     const admClass = totalSubj ? (admitted === totalSubj ? 'good' : 'warn') : '';
     const doneTickets = DATA.filter(x => store.seen.includes(x.id)).length;
     const activeTasks = sortedTasks();
 
     const statusBtn = connected
-      ? `<button class="status-chip60" onclick="beginSync(false, true)"><span class="status-dot60 ok"></span>${campus40.importedAt ? esc(shortStamp48(campus40.importedAt)) : 'Подключён'}</button>`
+      ? `<button class="status-chip60" onclick="beginSync(false, true)"><span class="status-dot60 ok"></span>${campus40.importedAt ? esc(shortStamp48(campus40.importedAt)) : 'Синхронизировано'}</button>`
       : `<button class="status-chip60" onclick="openCampus45()"><span class="status-dot60 warn"></span>Войти в МГЮА</button>`;
 
     const tasksCard = `<section class="card">
@@ -220,21 +348,22 @@
         </div>
         ${statusBtn}
       </div>
+      ${liveStatusBanner70(full)}
       <div class="kpi-grid60">
         <button class="kpi60" onclick="go('settings')">
           <span>Рейтинг</span>
           <strong>${esc(ratingVal)}</strong>
-          <small>баллов</small>
+          <small>баллов в МГЮА</small>
         </button>
         <button class="kpi60" onclick="setCampus40('grades')">
           <span>Средний БАРС</span>
           <strong>${esc(avgVal)}</strong>
-          <small>${d.subjects.length ? esc(activePeriod46(full)) : 'нет данных'}</small>
+          <div class="bar70 ${avgCls}"><i style="width:${avgPct}%"></i></div>
         </button>
         <button class="kpi60 ${admClass}" onclick="setCampus40('grades')">
           <span>Допуски</span>
           <strong>${esc(admText)}</strong>
-          <small>${totalSubj && admitted === totalSubj ? 'все допущены' : 'дисциплины'}</small>
+          <div class="bar70 ${admClass === 'good' ? 'good' : 'mid'}"><i style="width:${admPct}%"></i></div>
         </button>
       </div>
     </section>
@@ -256,24 +385,58 @@
     </div>`;
   };
 
-  // Dedicated clean Schedule view
+  function monthCalendar70(d) {
+    const counts = new Map();
+    for (const x of d.schedule) counts.set(x.date, (counts.get(x.date) || 0) + 1);
+    const today = date40();
+    const [y, m] = (month46 || selected46.slice(0, 7)).split('-').map(Number);
+    const first = iso46(y, m, 1);
+    const daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate();
+    const offset = (new Date(first + 'T12:00:00Z').getUTCDay() + 6) % 7;
+    const wd = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
+    const cells = [];
+    for (let i = 0; i < offset; i++) cells.push('<div></div>');
+    for (let dayNum = 1; dayNum <= daysInMonth; dayNum++) {
+      const iso = iso46(y, m, dayNum);
+      const cls = [
+        'month-cell70',
+        counts.has(iso) ? 'has' : '',
+        iso === today ? 'today' : '',
+        iso === selected46 ? 'active' : ''
+      ].filter(Boolean).join(' ');
+      cells.push(`<button class="${cls}" onclick="chooseDay46('${iso}')">${dayNum}</button>`);
+    }
+    return `<section class="card month-cal70">
+      <div class="row between">
+        <button class="plain" onclick="moveMonth46(-1)" aria-label="Предыдущий месяц">‹</button>
+        <b style="text-transform:capitalize">${fmt46(first, { month: 'long', year: 'numeric' })}</b>
+        <button class="plain" onclick="moveMonth46(1)" aria-label="Следующий месяц">›</button>
+      </div>
+      <div class="month-grid70">
+        ${wd.map(w => '<div class="month-wd70">' + w + '</div>').join('')}
+        ${cells.join('')}
+      </div>
+    </section>`;
+  }
+
   function scheduleView60(d) {
-    const has = new Set(d.schedule.map(x => x.date));
+    const counts = new Map();
+    for (const x of d.schedule) counts.set(x.date, (counts.get(x.date) || 0) + 1);
     const today = date40();
     const start = dateShift48(selected46, -((new Date(selected46 + 'T12:00:00Z').getUTCDay() + 6) % 7));
     const wdNames = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
     const strip = Array.from({ length: 7 }, (_, i) => {
       const day = dateShift48(start, i);
+      const n = Math.min(3, counts.get(day) || 0);
       const cls = [
         'day-btn60',
         day === selected46 ? 'active' : '',
-        day === today ? 'today' : '',
-        has.has(day) ? 'has-lessons' : ''
+        day === today ? 'today' : ''
       ].filter(Boolean).join(' ');
       return `<button class="${cls}" onclick="chooseDay46('${day}')">
         <span>${wdNames[i]}</span>
         <b>${Number(day.slice(8))}</b>
-        <i></i>
+        <span class="day-dots70">${'<i></i>'.repeat(n)}</span>
       </button>`;
     }).join('');
 
@@ -290,9 +453,11 @@
         <button class="plain" aria-label="Предыдущая неделя" onclick="chooseDay46('${dateShift48(selected46, -7)}')">‹</button>
         <button class="plain" onclick="chooseDay46('${today}')">Сегодня</button>
         <button class="plain" aria-label="Следующая неделя" onclick="chooseDay46('${dateShift48(selected46, 7)}')">›</button>
+        <button class="${monthCalOpen70 ? 'secondary' : 'plain'}" onclick="toggleMonthCal70()">Месяц</button>
       </div>
     </div>
     <div class="week-strip60">${strip}</div>
+    ${monthCalOpen70 ? monthCalendar70(d) : ''}
     <section class="card">
       <div class="card-head60">
         <div>
@@ -308,7 +473,7 @@
     </section>`;
   }
 
-  // Enhanced score coloring for subject54
+  // Enhanced subject card with liquid progress bar + color-coded score pill
   const origSubject54 = subject54;
   subject54 = function(entry) {
     let html = origSubject54(entry);
@@ -317,7 +482,10 @@
     const bars = parseFloat(String(d.bars === '' || d.bars == null ? x.current : d.bars).replace(',', '.'));
     if (Number.isFinite(bars)) {
       const cls = bars >= 40 ? 'high' : bars >= 20 ? 'mid' : 'low';
+      const barCls = bars >= 40 ? 'good' : bars >= 20 ? 'mid' : 'low';
+      const pct = Math.min(100, Math.max(3, Math.round((bars / 60) * 100)));
       html = html.replace('<div class="score54">', '<div class="score54 ' + cls + '">');
+      html = html.replace('<div class="badges54">', `<div class="bar70 subj-bar70 ${barCls}"><i style="width:${pct}%"></i></div><div class="badges54">`);
     }
     return html;
   };
@@ -330,7 +498,6 @@
     searchCampus48();
   };
 
-  // Dedicated clean Grades & Admissions view (removes the 10 redundant chips!)
   campusPage40 = function() {
     const full = data40();
     if (campusTab40 === 'schedule') return scheduleView60(full);
@@ -342,7 +509,8 @@
     const active = activePeriod46(full);
     const total = d.subjects.length;
     const admitted = d.subjects.filter(s => /^допущ/i.test(String(s.admission || ''))).length;
-    const avg = avgBars60(d.subjects);
+    const avgNum = avgBarsNum60(d.subjects);
+    const avg = avgNum !== null ? avgNum.toFixed(1).replace('.', ',') : '—';
     const hasToken = typeof getServerToken === 'function' && !!getServerToken();
 
     const periodSeg = available.length > 1
@@ -377,7 +545,6 @@
     <div id="results48"></div>`;
   };
 
-  // Clean Profile & Settings screen (removes all legacy AI-weight/JSON-import clutter)
   settings = function() {
     const p = data40().profile || {};
     const user = typeof getServerUser === 'function' ? getServerUser() : null;
@@ -402,13 +569,20 @@
 
     ${serverSyncView()}
 
-    <h2 style="margin:20px 0 10px!important">Разделы и настройки</h2>
+    <section class="card" style="margin-top:14px">
+      <div class="card-head60" style="margin-bottom:10px">
+        <div><h3>Оформление · Жидкое стекло</h3><div class="small">Выбери тему и цвет одним касанием</div></div>
+      </div>
+      <div class="seg60" style="width:100%;display:grid;grid-template-columns:repeat(3,1fr)">
+        ${modes.map(([v, t]) => `<button aria-pressed="${store.theme === v}" onclick="pickMode70('${v}')">${t}</button>`).join('')}
+      </div>
+      <div class="palette-bar70">
+        ${GLASS_PALETTES.map(([v, t, h, h2]) => `<button class="orb70" title="${t}" aria-label="${t}" aria-pressed="${(store.palette || 'ocean') === v}" style="--oh:${h};--oh2:${h2}" onclick="pickPalette70('${v}')"></button>`).join('')}
+      </div>
+    </section>
+
+    <h2 style="margin:20px 0 10px!important">Разделы</h2>
     <div class="menu-list60">
-      <button class="menu-item60" onclick="theme()">
-        <span class="tool-ico60">${ICONS60.palette}</span>
-        <div><b>Оформление</b><div class="small">Тёмная / светлая тема и цветовая палитра</div></div>
-        <span class="chev60">›</span>
-      </button>
       <button class="menu-item60" onclick="openMaterials50()">
         <span class="tool-ico60">${ICONS60.materials}</span>
         <div><b>Материалы и билеты</b><div class="small">История России · изучено ${doneTickets} из 80</div></div>
@@ -438,7 +612,6 @@
     </details>`;
   };
 
-  // Keep Android back & header sync indicator in sync on every render
   const renderBefore60 = render;
   render = function() {
     renderBefore60();

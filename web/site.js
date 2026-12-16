@@ -32,7 +32,7 @@ function webHelp() {
 
 function webTint() {
   const m = document.querySelector('meta[name="theme-color"]');
-  if (m) m.content = document.documentElement.dataset.theme === 'dark' ? '#090b12' : '#f4f6fb';
+  if (m) m.content = document.documentElement.dataset.theme === 'dark' ? '#040812' : '#e7effb';
 }
 webTint();
 new MutationObserver(webTint).observe(document.documentElement, { attributeFilter: ['data-theme'] });
