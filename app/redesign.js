@@ -13,6 +13,16 @@
     stats: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 18 9 13l4 3 7-8"/><path d="M16 8h4v4"/></svg>'
   };
 
+  // Default to 1st semester of the student's current/latest course on initial load
+  activePeriod46 = function(d) {
+    const available = periods46(d);
+    if (period46 && available.includes(period46)) return period46;
+    const maxCourse = available.reduce((m, p) => Math.max(m, Number(p.match(/^(\d+)/)?.[1] || 0)), 0)
+      || Number(d.profile?.course || 1) || 1;
+    const firstSem = available.find(p => p === `${maxCourse} курс, 1 семестр`);
+    return firstSem || available.find(p => /,\s*1\s*семестр$/i.test(p)) || available[0] || `${maxCourse} курс, 1 семестр`;
+  };
+
   function firstName60() {
     const full = (data40().profile && data40().profile.name) || (getServerUser && getServerUser()?.label) || '';
     const parts = full.trim().split(/\s+/).filter(Boolean);
