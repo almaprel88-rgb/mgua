@@ -102,6 +102,7 @@
     closeLists();
     return '<div class="ai-md71">' + html + '</div>';
   }
+  window.renderMd71 = renderMd71;
 
   function compressImage71(file) {
     return new Promise((resolve, reject) => {
@@ -206,8 +207,25 @@
       }
     }
 
-    // 2. Require login for server OCR / lectures / AI solver
+    // 2. If not logged in to server: try local multi-subject ticket AI for text queries before requiring login
     if (typeof getServerToken !== 'function' || !getServerToken()) {
+      if (!photos.length && aiMode71 !== 'lecture' && typeof retrieveAI === 'function') {
+        const localHit = retrieveAI(text, aiSubject71 === 'auto' ? '' : aiSubject71);
+        if (localHit && localHit.text) {
+          chat71.push({ role: 'user', text, photos: [] });
+          const firstTicket = (localHit.tickets || [])[0] || null;
+          chat71.push({
+            role: 'bot',
+            reply: localHit.text,
+            subject: (firstTicket && firstTicket.subject) || (aiSubject71 === 'auto' ? '' : aiSubject71),
+            matchedTicket: firstTicket && firstTicket.folderId ? firstTicket : null
+          });
+          aiDraft71 = '';
+          saveChat71();
+          render();
+          return;
+        }
+      }
       openCampus45();
       return;
     }
@@ -236,13 +254,17 @@
         }
       });
 
-      // Fallback enrichment from built-in 80 Russian History tickets if server found no lecture match
+      // Fallback enrichment from built-in multi-subject tickets & folders if server found no match
       let finalReply = res.reply || 'Готово.';
+      let matchedTicket = null;
       if (res.action !== 'publish_lecture' && (!res.usedLectures || !res.usedLectures.length) && typeof retrieveAI === 'function') {
         const probe = [text, res.ocrText].filter(Boolean).join(' ');
-        const localHit = retrieveAI(probe);
+        const subjHint = res.subject || (aiSubject71 === 'auto' ? '' : aiSubject71);
+        const localHit = retrieveAI(probe, subjHint);
         if (localHit && localHit.text && /пока мало материала/i.test(finalReply)) {
-          finalReply = '### Ответ из базы билетов (История России)\n' + localHit.text;
+          finalReply = '### Ответ из базы билетов и материалов\n' + localHit.text;
+          const ft = (localHit.tickets || [])[0] || null;
+          if (ft && ft.folderId) matchedTicket = ft;
         }
       }
 
@@ -255,9 +277,10 @@
         role: 'bot',
         reply: finalReply,
         ocrText: res.ocrText || '',
-        subject: res.subject || (res.lecture && res.lecture.subject) || '',
+        subject: res.subject || (res.lecture && res.lecture.subject) || (matchedTicket && matchedTicket.subject) || '',
         usedLectures: res.usedLectures || [],
-        publishedLecture: res.lecture || null
+        publishedLecture: res.lecture || null,
+        matchedTicket
       });
       saveChat71();
     } catch (e) {
@@ -298,6 +321,7 @@
             ${renderMd71(m.reply)}
             ${m.ocrText ? `<details style="margin-top:10px"><summary class="small" style="cursor:pointer;color:var(--accent)">Распознанный текст с фото</summary><p class="note" style="white-space:pre-wrap;margin-top:6px">${esc(m.ocrText)}</p></details>` : ''}
             ${m.publishedLecture ? `<button class="secondary" style="margin-top:12px" onclick="openSubjectMaterials71('${esc(m.publishedLecture.subject)}')">Открыть в «${esc(m.publishedLecture.subject)}» ›</button>` : ''}
+            ${m.matchedTicket && m.matchedTicket.kind === 'ticket' ? `<button class="secondary" style="margin-top:12px" onclick="openDeckTicket72('${esc(m.matchedTicket.subject)}','${esc(m.matchedTicket.folderId)}',${Number(m.matchedTicket.id)},'review')">Открыть билет № ${Number(m.matchedTicket.id)} ›</button>` : ''}
           </div>`;
         }).join('')
       : `<div class="card empty60" style="text-align:left;padding:20px!important">

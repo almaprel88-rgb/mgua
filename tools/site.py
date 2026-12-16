@@ -7,6 +7,7 @@ import tempfile
 
 from PIL import Image
 from build import ROOT, prepare
+from sync_kb import sync_kb
 
 WEB = ROOT / "web"
 OUT = ROOT / "docs"
@@ -67,6 +68,7 @@ def build():
     sw = change(sw, "__VERSION__", digest.hexdigest()[:16])
     sw = change(sw, "/* assets */", json.dumps(["./" + n for n in files if not n.startswith(".")]))
     (OUT / "sw.js").write_text(sw, encoding="utf-8", newline="\n")
+    sync_kb()
 
 
 if __name__ == "__main__":

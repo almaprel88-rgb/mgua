@@ -1,0 +1,127 @@
+{
+  "subjects": {
+    "Теория государства и права": {
+      "shortName": "ТГП",
+      "hue": 160,
+      "icon": "scales",
+      "folders": [
+        {
+          "id": "tgp_zachet",
+          "title": "Зачёт",
+          "subtitle": "Билеты, ответы и разбор тем к основному зачёту по ТГП",
+          "type": "tickets",
+          "icon": "tickets",
+          "hue": 160,
+          "sections": [],
+          "items": []
+        },
+        {
+          "id": "tgp_teacher",
+          "title": "Личный зачёт преподавателя",
+          "subtitle": "Специальные вопросы, билеты и материалы к личному зачёту преподавателя",
+          "type": "tickets",
+          "icon": "teacher",
+          "hue": 276,
+          "sections": [],
+          "items": []
+        }
+      ]
+    },
+    "История России": {
+      "shortName": "История России",
+      "hue": 336,
+      "icon": "scroll",
+      "folders": [
+        {
+          "id": "history_ru_tickets",
+          "title": "Билеты",
+          "subtitle": "80 вопросов с ответами, повторение и самопроверка с ИИ",
+          "type": "tickets",
+          "icon": "tickets",
+          "hue": 336,
+          "legacyData": true,
+          "sections": [],
+          "items": []
+        }
+      ]
+    },
+    "История государства и права России": {
+      "shortName": "ИГПР",
+      "hue": 258,
+      "icon": "shield",
+      "folders": []
+    },
+    "История государства и права зарубежных стран": {
+      "shortName": "ИГПЗС",
+      "hue": 192,
+      "icon": "columns",
+      "folders": []
+    },
+    "Конституционное право": {
+      "shortName": "Конституционное право",
+      "hue": 216,
+      "icon": "landmark",
+      "folders": []
+    },
+    "Основы российской государственности": {
+      "shortName": "ОРГ",
+      "hue": 36,
+      "icon": "star",
+      "folders": []
+    },
+    "Иностранный язык": {
+      "shortName": "Иностранный язык",
+      "hue": 206,
+      "icon": "globe",
+      "folders": []
+    },
+    "Латинский язык": {
+      "shortName": "Латинский язык",
+      "hue": 14,
+      "icon": "feather",
+      "folders": []
+    },
+    "Судоустройство и правоохранительные органы": {
+      "shortName": "Судоустройство",
+      "hue": 236,
+      "icon": "gavel",
+      "folders": []
+    },
+    "Введение в профессию и профессиональная этика": {
+      "shortName": "Введение в профессию",
+      "hue": 42,
+      "icon": "compass",
+      "folders": []
+    },
+    "Риторика для юристов": {
+      "shortName": "Риторика",
+      "hue": 304,
+      "icon": "speech",
+      "folders": []
+    },
+    "Экономика для юристов": {
+      "shortName": "Экономика",
+      "hue": 142,
+      "icon": "chart",
+      "folders": []
+    },
+    "Элективные дисциплины (модули) по физической культуре и спорту": {
+      "shortName": "Физкультура",
+      "hue": 176,
+      "icon": "activity",
+      "folders": []
+    },
+    "Римское право": {
+      "shortName": "Римское право",
+      "hue": 26,
+      "icon": "columns",
+      "folders": []
+    },
+    "Логика": {
+      "shortName": "Логика",
+      "hue": 286,
+      "icon": "cube",
+      "folders": []
+    }
+  }
+}
