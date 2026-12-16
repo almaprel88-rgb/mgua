@@ -164,16 +164,27 @@
   function avgBarsNum60(subjects) {
     const nums = subjects.map(s => {
       const d = detail49(s) || {};
+      const mods = Array.isArray(d.modules) ? d.modules.filter(m => m && typeof m.title === 'string') : [];
+      if (mods.length) {
+        for (let i = mods.length - 1; i >= 0; i--) {
+          const rawM = mods[i].result === '' || mods[i].result == null ? mods[i].current : mods[i].result;
+          const nM = parseFloat(String(rawM ?? '').replace(',', '.'));
+          if (Number.isFinite(nM) && nM > 0) return nM;
+        }
+      }
       const raw = d.bars === '' || d.bars == null ? s.current : d.bars;
       const n = parseFloat(String(raw ?? '').replace(',', '.'));
-      return Number.isFinite(n) ? n : null;
+      return Number.isFinite(n) && n > 0 && n <= 5 ? n : null;
     }).filter(n => n !== null);
     if (!nums.length) return null;
     return nums.reduce((a, b) => a + b, 0) / nums.length;
   }
 
-  function lessonKind60(type) {
+  function lessonKind60(type, subject) {
     const t = String(type || '').toLowerCase();
+    const s = String(subject || '').toLowerCase();
+    if (/физич|физкульт|спорт|электив.*физ/.test(s)) return 'sport';
+    if (/лаборатор/.test(t)) return 'lab';
     if (/лекц/.test(t)) return 'lecture';
     if (/экзам|зач[её]т|контроль|консульт/.test(t)) return 'exam';
     return 'practice';
@@ -183,23 +194,30 @@
     const parts = String(x.time || '—').split(/[–-]/);
     const tStart = (parts[0] || '—').trim();
     const tEnd = (parts[1] || '').trim();
-    const kind = lessonKind60(x.type);
+    const kind = lessonKind60(x.type, x.subject);
     const now = isLessonNow70(x);
     const typeShort = String(x.type || '')
-      .replace(/Практические и семинарские занятия/i, 'Семинар')
-      .replace(/Чтение лекций/i, 'Лекция');
-    return `<div class="lesson60 ${kind} ${now ? 'is-now70' : ''}">
-      <div class="lesson-time60">${esc(tStart)}${tEnd ? '<small>' + esc(tEnd) + '</small>' : ''}</div>
-      <div class="lesson-body60">
-        <b>${esc(x.subject)}</b>
-        <div class="lesson-meta60">
-          ${now ? '<span class="tag60 now-tag70">● Сейчас</span>' : ''}
-          ${x.room ? '<span class="tag60">' + esc(x.room) + '</span>' : ''}
-          ${typeShort ? '<span class="tag60">' + esc(typeShort) + '</span>' : ''}
-        </div>
-        ${x.teacher ? '<div class="lesson-teacher60">' + esc(x.teacher) + '</div>' : ''}
-      </div>
-    </div>`;
+      .replace(/Практические и семинарские занятия/i, 'семинар')
+      .replace(/Чтение лекций/i, 'лекция')
+      .replace(/Лабораторные занятия/i, 'лабораторная')
+      .trim()
+      .toLowerCase();
+    const metaParts = [];
+    if (now) metaParts.push('<span class="lesson-now79">● сейчас</span>');
+    if (typeShort) metaParts.push(esc(typeShort));
+    if (x.room) metaParts.push(esc(x.room));
+    const cleanSubj = String(x.subject || '').replace(/\s*@\s*$/, '').trim();
+    const clickAttr = cleanSubj ? `onclick="openSubject72('${esc(cleanSubj)}')"` : '';
+    return `<button type="button" class="lesson60 ${kind} ${now ? 'is-now70' : ''}" ${clickAttr}>
+      <span class="lesson-time60"><b>${esc(tStart)}</b>${tEnd ? '<small>' + esc(tEnd) + '</small>' : ''}</span>
+      <span class="lesson-bar79" aria-hidden="true"></span>
+      <span class="lesson-body60">
+        <span class="lesson-title79">${esc(cleanSubj || x.subject)}</span>
+        ${metaParts.length ? '<span class="lesson-sub79">' + metaParts.join(' · ') + '</span>' : ''}
+        ${x.teacher ? '<span class="lesson-teacher60">' + esc(x.teacher) + '</span>' : ''}
+      </span>
+      <span class="lesson-chev79" aria-hidden="true">›</span>
+    </button>`;
   }
 
   function updateHeader60() {
@@ -316,9 +334,9 @@
     const connected = hasToken && serverMeta.connected;
     const ratingVal = full.profile?.rating ? String(full.profile.rating).replace('.', ',') : '—';
     const avgNum = avgBarsNum60(d.subjects);
-    const avgVal = avgNum !== null ? avgNum.toFixed(1).replace('.', ',') : '—';
-    const avgPct = avgNum !== null ? Math.min(100, Math.max(4, Math.round((avgNum / 60) * 100))) : 0;
-    const avgCls = avgNum === null ? '' : avgNum >= 40 ? 'good' : avgNum >= 20 ? 'mid' : 'low';
+    const avgVal = avgNum !== null ? avgNum.toFixed(2).replace('.', ',') : '—';
+    const avgPct = avgNum !== null ? Math.min(100, Math.max(4, Math.round((avgNum / 5) * 100))) : 0;
+    const avgCls = avgNum === null ? '' : avgNum >= 4.2 ? 'good' : avgNum >= 3 ? 'mid' : 'low';
     const totalSubj = d.subjects.length;
     const admitted = d.subjects.filter(s => /^допущ/i.test(String(s.admission || ''))).length;
     const admText = totalSubj ? (admitted + ' / ' + totalSubj) : '—';
@@ -450,6 +468,7 @@
     const items = d.schedule.filter(x => x.date === selected46).sort((a, b) => a.time.localeCompare(b.time));
     const covered = items.length > 0 || (campus40.coverage46 || []).includes(selected46);
     const hasToken = typeof getServerToken === 'function' && !!getServerToken();
+    const pairLabel = items.length ? (items.length === 1 ? '1 пара' : items.length < 5 ? items.length + ' пары' : items.length + ' пар') : (covered ? 'Выходной · без пар' : 'Нет загруженных данных');
 
     return `<div class="card-head60" style="margin-bottom:8px">
       <div>
@@ -465,19 +484,15 @@
     </div>
     <div class="week-strip60">${strip}</div>
     ${monthCalOpen70 ? monthCalendar70(d) : ''}
-    <section class="card">
-      <div class="card-head60">
-        <div>
-          <h2>${fmt46(selected46, { weekday: 'long', day: 'numeric', month: 'long' })}</h2>
-          <div class="card-sub60">${items.length ? items.length + ' зан.' : (covered ? 'Выходной / без пар' : 'Нет загруженных данных')}</div>
-        </div>
-      </div>
-      ${!hasToken && !items.length
-        ? `<div class="empty60"><b>Войди в МГЮА</b><div style="margin-bottom:12px">Подключи личный кабинет, чтобы загрузить расписание.</div><button class="primary" onclick="openCampus45()">Войти в МГЮА</button></div>`
-        : items.length
-          ? `<div class="lessons60">${items.map(renderLesson60).join('')}</div>`
-          : `<div class="empty60"><b>${covered ? 'Свободный день' : 'Нет данных на эту неделю'}</b><div>${covered ? 'На выбранную дату занятий нет.' : 'Загружены ближайшие 4 недели расписания.'}</div></div>`}
-    </section>`;
+    <div class="sched-day-head79">
+      <h2>${fmt46(selected46, { weekday: 'long', day: 'numeric', month: 'long' })}</h2>
+      <span class="pill">${esc(pairLabel)}</span>
+    </div>
+    ${!hasToken && !items.length
+      ? `<section class="card"><div class="empty60"><b>Войди в МГЮА</b><div style="margin-bottom:12px">Подключи личный кабинет, чтобы загрузить расписание.</div><button class="primary" onclick="openCampus45()">Войти в МГЮА</button></div></section>`
+      : items.length
+        ? `<div class="lessons60 lessons-standalone79">${items.map(renderLesson60).join('')}</div>`
+        : `<section class="card"><div class="empty60"><b>${covered ? 'Свободный день' : 'Нет данных на эту неделю'}</b><div>${covered ? 'На выбранную дату занятий нет.' : 'Загружены ближайшие 4 недели расписания.'}</div></div></section>`}`;
   }
 
   // Enhanced subject card with liquid progress bar + color-coded score pill
