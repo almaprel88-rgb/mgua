@@ -41,30 +41,15 @@ def build():
         html = read(Path(tmp) / "index.html")
         parser = read(Path(tmp) / "journal.js")
 
-    html = change(html, "img-src data:; connect-src 'self' https://api.github.com;",
-                  "img-src 'self' data:; connect-src 'self'; worker-src 'self'; manifest-src 'self';")
     html = change(html, "</head>", read(WEB / "head.html") +
                   "<style>" + read(WEB / "site.css") + "</style></head>")
     html = change(html, '<button class="iconbtn theme-open"', read(WEB / "install.html") +
                   '<button class="iconbtn theme-open"')
-    html = change(html, "const campusHost = window.MguaHost || window.chrome?.webview;",
-                  "let campusHost = null;")
-    html = change(html, "Локальное приложение", "Веб-версия")
+    html = change(html, "Локальное приложение", "Серверная версия")
     html = change(html, next(line for line in html.splitlines() if line.startswith("setTimeout(autoCheck42,")), "")
-    html = change(html, "render();\nstartCampusSync();", read(WEB / "site.js") + "\nrender();")
+    html = change(html, "render();\nstartCampusSync();", read(WEB / "site.js") + "\nrender();\nstartCampusSync();")
 
-    # Scriptable can render the complete app before GitHub Pages is reachable.
-    # The app badge is already inline. Skip PWA resources in the embedded view.
-    head = read(WEB / "head.html")
-    embedded = change(html, head, head.partition("<link")[0])
-    embedded = change(embedded, "if ('serviceWorker' in navigator) {", "if (false) {")
-    companion = change(read(WEB / "iphone.js"), "/* embedded journal */", js_text(parser))
-    full = change(companion, "/* embedded application */", js_text(embedded))
-    light = change(companion, "/* embedded application */", "null")
-    install = change(read(WEB / "iphone.html"), "{{SCRIPT}}", escape(light, quote=False))
-
-    files = {"index.html": html, "MGUA.scriptable": package("MGUA", full),
-             "MGUA3.scriptable": package("MGUA3", light), "iphone.html": install,
+    files = {"index.html": html,
              "manifest.webmanifest": read(WEB / "manifest.webmanifest"), ".nojekyll": ""}
     for name, content in files.items():
         (OUT / name).write_text(content, encoding="utf-8", newline="\n")

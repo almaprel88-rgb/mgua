@@ -1,211 +1,419 @@
-// Only the local page can request navigation. Neither remote page has a native bridge.
-const campusHost = window.MguaHost || window.chrome?.webview;
-const syncInterval = 15 * 60 * 1000;
-const journalTask = {command:'read'};
-const scheduleTask = {command:'timetable'};
-const ratingTask = {command:'timetable'};
+// Unified MGUA server client for Web/iPhone, Windows (.exe), and Android (.apk).
+const SERVER_ORIGIN = location.hostname === '185-70-184-64.sslip.io'
+  ? location.origin
+  : 'https://185-70-184-64.sslip.io';
+const TOKEN_KEY = 'mgua.server.token.v1';
+const USER_KEY = 'mgua.server.user.v1';
+const campusHost = { server: true };
+
 let syncActive = false;
 let syncStarted = 0;
-let syncInteractive = false;
-let requestNumber = 0;
-let scheduleStarted = false;
-let scheduleFallback = false;
+let serverMeta = { connected: false, needsLogin: false, syncedAt: null, lastError: '' };
+let altchaScriptPromise = null;
 
-function hostCommand(action) {
-  campusHost?.postMessage(action);
+function readStorage(key, fallback = '') {
+  try { return localStorage.getItem(key) || fallback; } catch (_) { return fallback; }
+}
+function writeStorage(key, value) {
+  try {
+    if (value == null) localStorage.removeItem(key);
+    else localStorage.setItem(key, value);
+  } catch (_) {}
+}
+function getServerToken() { return readStorage(TOKEN_KEY, ''); }
+function getServerUser() {
+  try { return JSON.parse(readStorage(USER_KEY, 'null')); } catch (_) { return null; }
+}
+function setServerSession(token, user) {
+  writeStorage(TOKEN_KEY, token || null);
+  writeStorage(USER_KEY, user ? JSON.stringify(user) : null);
 }
 function syncStatus(message) {
   nativeStatus45 = message;
   const line = document.getElementById('sync-status');
   if (line) line.textContent = message;
 }
-function cancelRead(task) {
-  clearTimeout(task.timer);
-  task.id = null;
-}
 function stopSync(message) {
-  cancelRead(journalTask);
-  cancelRead(scheduleTask);
-  cancelRead(ratingTask);
   syncActive = false;
-  hostCommand('close');
-  syncStatus(message);
+  if (message) syncStatus(message);
 }
-function queueRead(task, delay) {
-  cancelRead(task);
-  if (!syncActive || task.done) return;
-  task.timer = setTimeout(() => {
-    if (Date.now() - syncStarted > 7 * 60 * 1000) {
-      stopSync('Проверка завершена. Повторить её можно в разделе «Подключение».');
-      return;
-    }
-    task.id = ++requestNumber;
-    task.timer = setTimeout(() => queueRead(task, 150), 4000);
-    const command = task === scheduleTask && scheduleFallback ? 'read' : task.command;
-    hostCommand(command + ':' + task.id);
-  }, delay);
-}
-function beginSync(interactive = false) {
-  if (!campusHost || (syncActive && !interactive)) return;
-  if (syncActive) stopSync('');
-  for (const task of [journalTask,scheduleTask,ratingTask]) {
-    task.done = false;
-    task.received = false;
-    task.waits = 0;
+
+async function apiFetch(path, options = {}) {
+  const token = getServerToken();
+  const headers = { ...(options.headers || {}) };
+  if (token) headers.Authorization = 'Bearer ' + token;
+  if (options.body && !headers['Content-Type']) headers['Content-Type'] = 'application/json';
+  const res = await fetch(SERVER_ORIGIN + path, {
+    method: options.method || 'GET',
+    headers,
+    body: options.body ? (typeof options.body === 'string' ? options.body : JSON.stringify(options.body)) : undefined,
+    mode: 'cors',
+    cache: 'no-store'
+  });
+  let body = null;
+  try { body = await res.json(); } catch (_) {}
+  if (res.status === 401 && path !== '/api/msal/login') {
+    setServerSession(null, null);
+    serverMeta = { connected: false, needsLogin: false, syncedAt: null, lastError: '' };
+    syncStatus('Нужно войти в свой профиль сервера.');
+    render();
+    throw new Error((body && body.detail) || 'Требуется вход в профиль');
   }
-  ratingTask.started = 0;
-  syncInteractive = interactive;
-  scheduleStarted = false;
-  scheduleFallback = false;
-  syncActive = true;
-  syncStarted = Date.now();
-  syncStatus(interactive ? 'Войди на сайте МГЮА.' : 'Обновляем журнал и расписание…');
-  hostCommand(interactive ? 'login' : 'progress');
-  queueRead(journalTask, 120);
+  if (!res.ok) {
+    throw new Error((body && (body.detail || body.message)) || ('Ошибка сервера (' + res.status + ')'));
+  }
+  return body;
 }
-function startSchedule() {
-  if (scheduleStarted) return;
-  scheduleStarted = true;
-  scheduleTask.started = Date.now();
-  hostCommand('parallel');
-  queueRead(scheduleTask, 140);
+
+function ensureAltchaWidget() {
+  if (window.customElements && window.customElements.get('altcha-widget')) {
+    return Promise.resolve();
+  }
+  if (!altchaScriptPromise) {
+    altchaScriptPromise = new Promise((resolve, reject) => {
+      const s = document.createElement('script');
+      s.type = 'module';
+      s.async = true;
+      s.src = SERVER_ORIGIN + '/altcha.min.js';
+      s.onload = () => {
+        if (window.customElements && window.customElements.whenDefined) {
+          window.customElements.whenDefined('altcha-widget').then(resolve, resolve);
+        } else {
+          resolve();
+        }
+      };
+      s.onerror = () => {
+        altchaScriptPromise = null;
+        reject(new Error('Не удалось загрузить виджет проверки с сервера.'));
+      };
+      document.head.appendChild(s);
+    });
+  }
+  return altchaScriptPromise;
 }
-function startRating(useJournal) {
-  ratingTask.command = useJournal ? 'read' : 'timetable';
-  ratingTask.started = Date.now();
-  ratingTask.waits = 0;
-  ratingTask.done = false;
-  hostCommand(useJournal ? 'profile' : 'info');
-  queueRead(ratingTask, 150);
-}
-function acceptRating(value) {
-  if (!/^\d+(?:[.,]\d+)?$/.test(value)) return false;
-  const previous = campus40;
-  const data = data40();
-  campus40 = {...campus40,
-    data:{...data,profile:{...data.profile,rating:value}},
-    last45:{...campus40.last45,rating:new Date().toISOString()}
+
+function applyServerCampus(payload) {
+  if (!payload || typeof payload !== 'object') return false;
+  serverMeta = {
+    connected: !!payload.connected,
+    needsLogin: !!payload.needsLogin,
+    syncedAt: payload.syncedAt || null,
+    lastError: payload.lastError || ''
   };
-  if (!saveCampus40()) { campus40 = previous; return false; }
-  if (view === 'home' || (view === 'campus' && ['overview','profile','sync'].includes(campusTab40))) render();
+  if (payload.data && typeof payload.data === 'object') {
+    try {
+      const validated = validateCampus40(payload.data);
+      const prev = { ...campus40 };
+      campus40 = {
+        ...campus40,
+        data: validated,
+        source44: 'msal',
+        importedAt: payload.syncedAt || new Date().toISOString(),
+        periods46: payload.periods46 || campus40.periods46 || {},
+        coverage46: Array.isArray(payload.coverage46) ? payload.coverage46 : (campus40.coverage46 || []),
+        last45: { ...(campus40.last45 || {}), ...(payload.last45 || {}) },
+        warning46: ''
+      };
+      if (!saveCampus40()) campus40 = prev;
+    } catch (_) {}
+  }
+  syncStatus(payload.status || (payload.needsLogin
+    ? 'Подключи личный кабинет МГЮА для загрузки оценок и расписания.'
+    : 'Данные синхронизированы с сервером.'));
+  render();
   return true;
 }
-function completeTask(task) {
-  cancelRead(task);
-  task.done = true;
-  if (task===scheduleTask && task.received) startRating(scheduleFallback);
-  if (!journalTask.done || !scheduleTask.done) return;
-  // Some portals keep authorization in per-tab storage. Retry there once.
-  if (!scheduleTask.received && !scheduleFallback && journalTask.received) {
-    scheduleFallback = true;
-    scheduleTask.done = false;
-    scheduleTask.waits = 0;
-    scheduleTask.started = Date.now();
-    hostCommand('schedule');
-    queueRead(scheduleTask, 140);
-    return;
-  }
-  if (!ratingTask.started) startRating(true);
-  if (!ratingTask.done) return;
-  if (!ratingTask.received && ratingTask.command==='timetable' && journalTask.received) {
-    startRating(true);
-    return;
-  }
-  const message = journalTask.received && scheduleTask.received
-    ? 'Журнал и расписание обновлены.'
-    : journalTask.received ? 'Журнал обновлён. Расписание пока недоступно.'
-    : scheduleTask.received ? 'Расписание обновлено. Журнал пока недоступен.'
-    : 'Не удалось обновить данные. Проверь подключение к МГЮА.';
-  stopSync(message + (ratingTask.received ? '' : ' Рейтинг пока недоступен.'));
-}
-window.campusClosed = () => stopSync('Окно входа закрыто. Можно войти вручную.');
-window.campusResult = (id, value) => {
-  const task = [journalTask,scheduleTask,ratingTask].find(item=>item.id===id);
-  if (!syncActive || !task || task.done) return;
-  cancelRead(task);
-  let snapshot;
-  try { snapshot = JSON.parse(value); } catch (_) {}
-  const kind = snapshot?.kind;
-  const elapsed = Date.now() - syncStarted;
-  if (task === ratingTask) {
-    if (kind === 'rating') {
-      task.received = acceptRating(snapshot.value);
-      completeTask(task);
-      return;
-    }
-    if (Date.now()-task.started > 8000 || (kind==='login' && task.waits>=5)) {
-      completeTask(task);
-      return;
-    }
-  } else if (task === scheduleTask) {
-    if (kind === 'schedule') {
-      task.received = acceptCampus45(snapshot);
-      if (view === 'home') render();
-      if (!journalTask.done) syncStatus('Расписание получено. Загружаем оценки…');
-      completeTask(task);
-      return;
-    }
-    if (Date.now()-task.started > 18000 || (kind==='login' && task.waits>=5)) {
-      completeTask(task);
-      return;
-    }
-  } else {
-    if (kind === 'login' && !syncInteractive && elapsed >= 4000) {
-      stopSync('Сессия завершилась. Войди в МГЮА, чтобы возобновить обновление.');
-      return;
-    }
-    if (['dashboard','journal','partial','progress'].includes(kind)) {
-      if (syncInteractive) {
-        hostCommand('hide');
-        syncInteractive = false;
-      }
-      startSchedule();
-      task.waits = 0;
-      if (kind === 'dashboard') {
-        hostCommand('progress');
-        queueRead(task, 800);
-        return;
-      }
-      if (snapshot.data?.subjects?.length || snapshot.missing) {
-        const accepted = acceptCampus45({...snapshot,kind:kind==='journal'?'partial':kind});
-        if (accepted && snapshot.data?.subjects?.length) task.received = true;
-        if (kind==='progress') {
-          if (!scheduleTask.done) syncStatus('Журнал получен. Загружаем расписание…');
-          completeTask(task);
-          return;
-        }
-      }
-      syncStatus('Загружаем модули и оценки за занятия…');
-      queueRead(task, 70);
-      return;
-    }
-    if (!syncInteractive && elapsed > 12000) startSchedule();
-    if (!syncInteractive && elapsed > 300000) {
-      completeTask(task);
-      return;
-    }
-  }
-  if (snapshot?.busy) task.waits = 0;
-  const backoff = Math.min(1250, 120 * Math.pow(1.55, Math.min(task.waits++, 6)));
-  queueRead(task, snapshot?.busy ? 100 : backoff);
-};
-function openCampus45() {
-  if (campusHost) beginSync(true);
-  else window.open('https://lk.msal.ru/progress','_blank','noopener');
-}
-function startCampusSync() {
-  if (!campusHost) return;
-  let first = true;
+
+async function openProfileDialog() {
+  const existing = document.querySelector('dialog.mgua-srv-dialog');
+  if (existing) existing.close();
+  let profiles = [
+    { id: 'user1', label: 'Пользователь 1' },
+    { id: 'user2', label: 'Пользователь 2' }
+  ];
   try {
-    first = !localStorage.getItem('mgua.firstLoginShown');
-    localStorage.setItem('mgua.firstLoginShown','1');
+    const res = await fetch(SERVER_ORIGIN + '/api/profiles', { mode: 'cors', cache: 'no-store' });
+    if (res.ok) {
+      const j = await res.json();
+      if (Array.isArray(j.profiles) && j.profiles.length) profiles = j.profiles;
+    }
   } catch (_) {}
-  beginSync(first && !campus40.last45?.progress);
-  const refresh = () => {
-    if (Date.now() - syncStarted < syncInterval) return;
-    if (syncActive) stopSync('Возобновляем обновление…');
-    beginSync();
+
+  const current = getServerUser();
+  const dialog = document.createElement('dialog');
+  dialog.className = 'theme-dialog mgua-srv-dialog';
+  dialog.innerHTML = `<div class="row between" style="margin-bottom:12px">
+    <div><div class="small">Сервер МГЮА</div><h2 style="margin:2px 0 0">Выбор профиля</h2></div>
+    <button class="plain" type="button" aria-label="Закрыть" onclick="this.closest('dialog').close()">✕</button>
+  </div>
+  <p class="note">Выбери свой профиль и введи личный код доступа. У каждого пользователя свои оценки, расписание и сессия МГЮА.</p>
+  <div class="stack" style="margin-top:14px">
+    <select id="srv-user-id">${profiles.map(p => `<option value="${esc(p.id)}" ${current && current.id === p.id ? 'selected' : ''}>${esc(p.label)}</option>`).join('')}</select>
+    <input id="srv-passcode" type="password" autocomplete="current-password" placeholder="Код доступа профиля">
+    <div id="srv-profile-err" class="note warn" role="alert"></div>
+    <button id="srv-profile-submit" class="primary wide" type="button">Войти в профиль</button>
+  </div>`;
+  document.body.appendChild(dialog);
+  dialog.addEventListener('close', () => dialog.remove(), { once: true });
+  dialog.showModal();
+
+  const submitBtn = dialog.querySelector('#srv-profile-submit');
+  const errEl = dialog.querySelector('#srv-profile-err');
+  const passInput = dialog.querySelector('#srv-passcode');
+  const selectEl = dialog.querySelector('#srv-user-id');
+
+  const doLogin = async () => {
+    const uid = selectEl.value;
+    const passcode = passInput.value.trim();
+    if (!passcode) { errEl.textContent = 'Введи код доступа.'; return; }
+    submitBtn.disabled = true;
+    errEl.textContent = '';
+    try {
+      const prevUser = getServerUser();
+      const res = await fetch(SERVER_ORIGIN + '/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ user_id: uid, passcode }),
+        mode: 'cors'
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body.detail || 'Неверный код доступа');
+      if (prevUser && prevUser.id !== body.user.id) {
+        campus40 = { data: null, importedAt: null, last45: {}, periods46: {}, coverage46: [] };
+        saveCampus40();
+      }
+      setServerSession(body.token, body.user);
+      dialog.close();
+      await beginSync(false, false);
+    } catch (e) {
+      errEl.textContent = e.message || 'Не удалось войти.';
+    } finally {
+      submitBtn.disabled = false;
+    }
   };
-  setInterval(refresh, 15000);
+  submitBtn.onclick = doLogin;
+  passInput.onkeydown = e => { if (e.key === 'Enter') doLogin(); };
+}
+
+async function openMsalDialog() {
+  if (!getServerToken()) {
+    await openProfileDialog();
+    return;
+  }
+  const existing = document.querySelector('dialog.mgua-srv-dialog');
+  if (existing) existing.close();
+
+  const dialog = document.createElement('dialog');
+  dialog.className = 'theme-dialog mgua-srv-dialog';
+  dialog.innerHTML = `<div class="row between" style="margin-bottom:12px">
+    <div><div class="small">Личный кабинет lk.msal.ru</div><h2 style="margin:2px 0 0">Подключение МГЮА</h2></div>
+    <button class="plain" type="button" aria-label="Закрыть" onclick="this.closest('dialog').close()">✕</button>
+  </div>
+  <p class="note">Введи логин и пароль от <b>lk.msal.ru</b> и пройди проверку ниже. Пароль не сохраняется — сервер хранит только сессию для автообновления.</p>
+  <div class="stack" style="margin-top:12px">
+    <input id="msal-user" type="text" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="Логин lk.msal.ru">
+    <input id="msal-pass" type="password" autocomplete="current-password" placeholder="Пароль lk.msal.ru">
+    <div id="msal-captcha-box" style="min-height:56px;display:grid;place-items:center">
+      <div class="small">Загружаем проверку lk.msal.ru…</div>
+    </div>
+    <div id="msal-err" class="note warn" role="alert"></div>
+    <button id="msal-submit" class="primary wide" type="button" disabled>Войти и загрузить данные</button>
+  </div>`;
+  document.body.appendChild(dialog);
+  dialog.addEventListener('close', () => dialog.remove(), { once: true });
+  dialog.showModal();
+
+  const box = dialog.querySelector('#msal-captcha-box');
+  const errEl = dialog.querySelector('#msal-err');
+  const submitBtn = dialog.querySelector('#msal-submit');
+  const userIn = dialog.querySelector('#msal-user');
+  const passIn = dialog.querySelector('#msal-pass');
+  let altchaPayload = '';
+
+  const loadChallenge = async () => {
+    altchaPayload = '';
+    submitBtn.disabled = true;
+    box.innerHTML = '<div class="small">Загружаем проверку lk.msal.ru…</div>';
+    try {
+      const [_, challenge] = await Promise.all([
+        ensureAltchaWidget(),
+        apiFetch('/api/msal/challenge')
+      ]);
+      box.innerHTML = '';
+      const widget = document.createElement('altcha-widget');
+      widget.setAttribute('challengejson', JSON.stringify(challenge));
+      widget.setAttribute('hidefooter', 'true');
+      widget.setAttribute('strings', JSON.stringify({
+        label: 'Я не робот',
+        verifying: 'Проверка…',
+        verified: 'Проверка пройдена',
+        error: 'Ошибка проверки, попробуй снова'
+      }));
+      widget.style.width = '100%';
+      widget.addEventListener('statechange', ev => {
+        const d = ev.detail || {};
+        if (d.state === 'verified' && d.payload) {
+          altchaPayload = d.payload;
+          submitBtn.disabled = false;
+          errEl.textContent = '';
+        } else if (d.state === 'error') {
+          altchaPayload = '';
+          submitBtn.disabled = true;
+          errEl.textContent = 'Проверка не прошла — нажми на виджет ещё раз.';
+        }
+      });
+      box.appendChild(widget);
+    } catch (e) {
+      box.innerHTML = '<button class="plain" type="button" id="msal-retry-ch">Повторить загрузку проверки</button>';
+      const retry = box.querySelector('#msal-retry-ch');
+      if (retry) retry.onclick = loadChallenge;
+      errEl.textContent = e.message || 'Не удалось загрузить проверку.';
+    }
+  };
+
+  loadChallenge();
+
+  submitBtn.onclick = async () => {
+    const username = userIn.value.trim();
+    const password = passIn.value;
+    if (!username || !password) {
+      errEl.textContent = 'Введи логин и пароль от lk.msal.ru.';
+      return;
+    }
+    if (!altchaPayload) {
+      errEl.textContent = 'Сначала отметь «Я не робот».';
+      return;
+    }
+    submitBtn.disabled = true;
+    submitBtn.textContent = 'Подключаем и загружаем оценки…';
+    errEl.textContent = '';
+    try {
+      const res = await apiFetch('/api/msal/login', {
+        method: 'POST',
+        body: { username, password, altcha: altchaPayload }
+      });
+      applyServerCampus(res);
+      dialog.close();
+      // Refresh profile label if server auto-updated it from MSAL FIO
+      try {
+        const me = await apiFetch('/api/me');
+        if (me && me.id) setServerSession(getServerToken(), { id: me.id, label: me.label });
+        render();
+      } catch (_) {}
+    } catch (e) {
+      errEl.textContent = e.message || 'Не удалось войти в lk.msal.ru.';
+      submitBtn.textContent = 'Войти и загрузить данные';
+      loadChallenge();
+    }
+  };
+}
+
+async function disconnectMsal() {
+  if (!getServerToken()) return;
+  try {
+    await apiFetch('/api/msal/logout', { method: 'POST' });
+    serverMeta.connected = false;
+    serverMeta.needsLogin = true;
+    syncStatus('Сессия МГЮА на сервере отключена.');
+    render();
+  } catch (e) {
+    syncStatus(e.message || 'Не удалось отключить сессию.');
+  }
+}
+
+function logoutProfile() {
+  setServerSession(null, null);
+  serverMeta = { connected: false, needsLogin: false, syncedAt: null, lastError: '' };
+  campus40 = { data: null, importedAt: null, last45: {}, periods46: {}, coverage46: [] };
+  saveCampus40();
+  syncStatus('Вышли из профиля.');
+  render();
+  openProfileDialog();
+}
+
+async function beginSync(interactive = false, forceRemote = true) {
+  if (!getServerToken()) {
+    syncStatus('Войди в свой профиль сервера.');
+    if (interactive || forceRemote) openProfileDialog();
+    render();
+    return;
+  }
+  if (interactive) {
+    openMsalDialog();
+    return;
+  }
+  if (syncActive) return;
+  syncActive = true;
+  syncStarted = Date.now();
+  syncStatus(forceRemote ? 'Сервер обновляет данные из lk.msal.ru…' : 'Загружаем данные с сервера…');
+  try {
+    const cached = await apiFetch('/api/campus');
+    applyServerCampus(cached);
+    const ageMs = cached.syncedAt ? (Date.now() - Date.parse(cached.syncedAt)) : Infinity;
+    if (cached.connected && !cached.needsLogin && (forceRemote || ageMs > 10 * 60 * 1000)) {
+      syncStatus('Сервер обновляет журнал, расписание и рейтинг…');
+      const fresh = await apiFetch('/api/campus/sync', { method: 'POST' });
+      applyServerCampus(fresh);
+    }
+  } catch (e) {
+    syncStatus(e.message || 'Сервер недоступен. Показаны сохранённые данные.');
+  } finally {
+    syncActive = false;
+  }
+}
+
+function openCampus45() {
+  if (!getServerToken()) openProfileDialog();
+  else openMsalDialog();
+}
+
+function serverSyncView() {
+  const user = getServerUser();
+  const stamps = campus40.last45 || {};
+  const when = key => stamps[key] ? esc(new Date(stamps[key]).toLocaleString('ru-RU')) : 'Пока нет данных';
+  if (!user || !getServerToken()) {
+    return `<div class="card">
+      <h3>Сервер МГЮА</h3>
+      <p id="sync-status" role="status">${esc(nativeStatus45 || 'Выбери свой профиль для доступа к оценкам и расписанию.')}</p>
+      <p class="note">Сервер сам обновляет журнал, модули, расписание и рейтинг с lk.msal.ru каждые 15 минут. Работает на iPhone, Windows и Android.</p>
+      <button class="primary wide" onclick="openProfileDialog()">Войти в профиль</button>
+    </div>`;
+  }
+  return `<div class="card">
+    <div class="row between">
+      <div><div class="small">Профиль сервера</div><h3 style="margin:2px 0 0">${esc(user.label || user.id)}</h3></div>
+      <span class="pill">${serverMeta.connected ? 'Подключён' : 'Нужен вход'}</span>
+    </div>
+    <p id="sync-status" role="status" style="margin-top:10px">${esc(nativeStatus45)}</p>
+    ${metricRow49('Журнал', when('progress'))}
+    ${metricRow49('Расписание', when('schedule'))}
+    ${metricRow49('Рейтинг', when('rating'))}
+    <p class="note">Сервер обновляет данные из lk.msal.ru в фоне каждые 15 минут. Пароль от МГЮА на сервере не хранится.</p>
+    <div class="stack" style="margin-top:12px">
+      ${serverMeta.connected
+        ? '<button class="primary wide" onclick="beginSync(false, true)">Обновить данные сейчас</button><button class="secondary wide" onclick="openCampus45()">Переподключить МГЮА</button>'
+        : '<button class="primary wide" onclick="openCampus45()">Подключить личный кабинет МГЮА</button>'}
+      <div class="row">
+        <button class="plain wide" onclick="openProfileDialog()">Сменить профиль</button>
+        ${serverMeta.connected ? '<button class="plain wide" onclick="disconnectMsal()">Отключить МГЮА</button>' : '<button class="plain wide" onclick="logoutProfile()">Выйти</button>'}
+      </div>
+    </div>
+  </div>`;
+}
+
+window.campusClosed = () => stopSync('Вход отменён.');
+window.campusResult = () => {};
+
+function startCampusSync() {
+  if (getServerToken()) {
+    beginSync(false, false);
+  } else {
+    syncStatus('Войди в профиль сервера, чтобы загрузить оценки и расписание.');
+  }
+  const refresh = () => {
+    if (!getServerToken() || Date.now() - syncStarted < 5 * 60 * 1000) return;
+    beginSync(false, false);
+  };
+  setInterval(refresh, 60 * 1000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
 }
