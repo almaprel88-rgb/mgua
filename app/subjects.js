@@ -283,14 +283,14 @@
       subtitle = [dLabel + (tStart ? ' в ' + tStart : ''), kindShort, rel].filter(Boolean).join(' · ');
     } else if (jSubj) {
       const parts = [];
-      if (hasBars) parts.push('БАРС ' + String(barsRaw).replace('.', ','));
+      if (hasBars) parts.push('Оценка ' + String(barsRaw).replace('.', ',') + ' из 5');
       if (admission) parts.push(admission);
       if (jSubj.type) parts.push(jSubj.type);
       subtitle = parts.join(' · ') || 'Нет ближайших занятий';
     } else if (stats.folders.length) {
       subtitle = stats.folders.map(f => f.title).join(' · ');
     } else {
-      subtitle = 'Баллы БАРС и учебные материалы';
+      subtitle = 'Оценки БАРС и учебные материалы';
     }
 
     // Build segmented progress bar (Screenshot 1 style)
@@ -308,8 +308,8 @@
       progText = `модуль ${closedCount} из ${modules.length}`;
     } else if (hasBars) {
       totalSegs = 3;
-      filledSegs = barsNum >= 40 ? 3 : barsNum >= 20 ? 2 : barsNum > 0 ? 1 : 0;
-      progText = `БАРС ${String(barsRaw).replace('.', ',')} из 60`;
+      filledSegs = barsNum >= 4.2 ? 3 : barsNum >= 3 ? 2 : barsNum > 0 ? 1 : 0;
+      progText = `Оценка ${String(barsRaw).replace('.', ',')} из 5`;
     } else if (stats.ticketsTotal > 0) {
       totalSegs = 3;
       const ratio = stats.ticketsSeen / stats.ticketsTotal;
@@ -362,11 +362,11 @@
     const admission = jSubj ? (jSubj.admission || (full.admissions || []).find(a => a.period === jSubj.period && cleanName72(a.subject) === subjName)?.status || '') : '';
     const stats = subjectFolderStats72(subjName);
 
-    // Scores summary text (Screenshot 2: "51 из 65 баллов · защищено 3 из 3")
+    // Scores summary text ("Оценка 4,75 из 5 · допущен · модулей 1 из 1")
     let scoresSub = '';
     if (jSubj) {
       const parts = [];
-      if (barsRaw !== '' && barsRaw != null) parts.push(`${String(barsRaw).replace('.', ',')} из 60 баллов`);
+      if (barsRaw !== '' && barsRaw != null) parts.push(`Оценка ${String(barsRaw).replace('.', ',')} из 5`);
       if (admission) parts.push(admission.toLowerCase());
       if (modules.length) {
         const closed = modules.filter(m => {
@@ -379,7 +379,7 @@
     } else {
       scoresSub = (typeof getServerToken === 'function' && getServerToken())
         ? 'Оценки в журнале пока не выставлены'
-        : 'Войди в кабинет МГЮА, чтобы видеть баллы БАРС';
+        : 'Войди в кабинет МГЮА, чтобы видеть оценки БАРС';
     }
 
     const heroMeta = [jSubj?.type, jSubj?.teacher, activePeriod46(full)].filter(Boolean).join(' · ');
@@ -449,7 +449,7 @@
     <button class="scores-card72" style="--sh:${hue}" onclick="openSubjectScores72('${esc(subjName)}')">
       <span class="scores-ico72">${SUBJ_ICONS.bars}</span>
       <div style="min-width:0">
-        <div class="scores-title72">Мои баллы в МГЮА</div>
+        <div class="scores-title72">Мои оценки в МГЮА</div>
         <div class="scores-sub72">${esc(scoresSub)}</div>
       </div>
       <span class="subj-chev72" aria-hidden="true">${SUBJ_ICONS.chevron}</span>
@@ -475,10 +475,10 @@
         <button class="plain" onclick="openSubject72('${esc(subjName)}')">‹ ${esc(subjName)}</button>
         ${hasToken ? '<button class="plain" onclick="beginSync(false, true)">Обновить</button>' : ''}
       </div>
-      <h1 style="margin-bottom:10px!important">Мои баллы в МГЮА</h1>
+      <h1 style="margin-bottom:10px!important">Мои оценки в МГЮА</h1>
       <div class="card empty60">
         <b>${hasToken ? 'По этому предмету пока нет записей в журнале' : 'Личный кабинет МГЮА не подключён'}</b>
-        <div style="margin-bottom:14px">${hasToken ? 'Попробуй обновить данные или переключить семестр в списке предметов.' : 'Войди в lk.msal.ru, чтобы загрузить баллы БАРС, модули, допуски и оценки по датам.'}</div>
+        <div style="margin-bottom:14px">${hasToken ? 'Попробуй обновить данные или переключить семестр в списке предметов.' : 'Войди в lk.msal.ru, чтобы загрузить оценки БАРС, модули, допуски и отметки по датам.'}</div>
         ${hasToken ? '<button class="primary" onclick="beginSync(false, true)">Обновить данные</button>' : '<button class="primary" onclick="openCampus45()">Войти в МГЮА</button>'}
       </div>`;
     }
@@ -488,7 +488,7 @@
       <button class="plain" onclick="openSubject72('${esc(subjName)}')">‹ ${esc(subjName)}</button>
       <button class="plain" onclick="beginSync(false, true)">Обновить</button>
     </div>
-    <h1 style="margin-bottom:12px!important">Мои баллы в МГЮА</h1>
+    <h1 style="margin-bottom:12px!important">Мои оценки в МГЮА</h1>
     <div class="journal54">${subject54({ subject: jSubj, entries })}</div>`;
   }
 
@@ -923,7 +923,7 @@
     ['диспозиция', 'правило', 'поведение', 'правомочие'],
     ['санкция', 'наказание', 'взыскание', 'принуждение', 'ответственность'],
     ['правоотношение', 'отношение', 'связь'],
-    ['правоспособность', 'дееспособность', 'деликтоспособность', 'правосубъектность'],
+    ['правоспособность', 'дееспособность', 'деликтоспособность', 'правосубъектность', 'трансдееспособность'],
     ['правонарушение', 'деликт', 'преступление', 'проступок'],
     ['вина', 'умысел', 'неосторожность'],
     ['источник', 'форма', 'акт', 'закон', 'нпа'],
@@ -977,7 +977,12 @@
     ['экстерналии', 'провалы', 'внешние', 'эффекты', 'коуз'],
     ['кризис', 'цикл', 'рецессия', 'стагфляция', 'кондратьев', 'антикризисная'],
     ['градуализм', 'шоковая', 'терапия', 'модернизация', 'реформирование'],
-    ['глобализация', 'интеграция', 'еаэс', 'брикс', 'шос', 'суверенитет']
+    ['глобализация', 'интеграция', 'еаэс', 'брикс', 'шос', 'суверенитет'],
+    ['мононормы', 'табу', 'родовая', 'потестарная', 'первобытный'],
+    ['аксиома', 'фикция', 'презумпция', 'преюдиция', 'техника'],
+    ['герменевтика', 'аксиология', 'ценность', 'правопонимание', 'юснатурализм', 'позитивизм'],
+    ['формационный', 'цивилизационный', 'типология', 'кастовое', 'сословное', 'цензовое'],
+    ['регулирование', 'мпр', 'девиантное', 'правомерное', 'конформистское', 'маргинальное']
   ];
   const baseGroupCount = LOCAL_MODEL.groups.length;
   LEGAL_CONCEPT_GROUPS.forEach((g, idx) => {
@@ -1143,6 +1148,10 @@
       const targetNum = Number(numMatch[1]);
       let candidates = allDocs.filter(d => d.kind === 'ticket' && d.id === targetNum);
       if (candidates.length > 1) {
+        if (n.includes('личн')) {
+          const teacherOnly = candidates.filter(d => d.folderId === 'tgp_teacher');
+          if (teacherOnly.length) candidates = teacherOnly;
+        }
         const byHint = candidates.filter(d =>
           (prefLow && d.subject.toLowerCase().includes(prefLow))
           || n.includes(d.subject.toLowerCase())
@@ -1210,6 +1219,7 @@
   // Navigation Integration (Bottom Nav "Предметы" with 4-squares icon from Screenshot 1!)
   // =========================================================================
   nav = function() {
+    document.body.dataset.view = view || 'home';
     const hdr = document.querySelector('header');
     if (hdr) {
       const sub = hdr.querySelector('.brand .small');
@@ -1234,7 +1244,7 @@
     ];
 
     $('nav').innerHTML = '<div class="nav-caption60">Навигация</div>' + items.map(it =>
-      `<button class="${it.active ? 'active' : ''} ${it.deskOnly ? 'desk-only60' : ''}" onclick="${it.fn}"><b>${it.icon}</b><span>${it.label}</span></button>`
+      `<button class="${it.active ? 'active' : ''} ${it.deskOnly ? 'desk-only60' : ''}" onclick="${it.fn}" aria-label="${it.label}" title="${it.label}"><b>${it.icon}</b><span>${it.label}</span></button>`
     ).join('');
   };
 
