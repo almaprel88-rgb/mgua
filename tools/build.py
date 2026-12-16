@@ -91,7 +91,7 @@ def prepare(out, version):
         icon.save(out/"badge.png")
     source=(ROOT/"app/index.html").read_text(encoding="utf-8")
     source=source.replace("{{ICON}}",base64.b64encode((out/"badge.png").read_bytes()).decode("ascii"))
-    for name in ("sync.js","grades.js","grades.css","planner.js","planner.css"):
+    for name in ("sync.js","grades.js","grades.css","planner.js","planner.css","redesign.css","redesign.js"):
         source=source.replace("/* "+name+" */",(ROOT/"app"/name).read_text(encoding="utf-8"))
     (out/"index.html").write_text(source.replace("{{VERSION}}",version),encoding="utf-8")
     shutil.copyfile(ROOT/"app/journal.js",out/"journal.js")

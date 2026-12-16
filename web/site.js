@@ -1,7 +1,6 @@
-// Web / iPhone PWA integration. Sync runs directly through the MGUA server (no Scriptable needed).
+// Web / iPhone PWA integration (install prompt, theme-color, and service worker).
 const webStandalone = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
 const webInstall = document.getElementById('web-install');
-const webAgenda = homeSchedule52;
 const webIcon = '<img src="./icon-180.png" alt="" width="54" height="54">';
 if (webInstall) webInstall.hidden = webStandalone;
 let webPrompt = null;
@@ -19,40 +18,21 @@ function webHelp() {
   dialog.innerHTML = `<div class="web-title">${webIcon}<div><small>МГЮА · iPhone и браузер</small>
     <h2>Добавить на экран «Домой»</h2></div>
     <button class="plain" aria-label="Закрыть" onclick="this.closest('dialog').close()">✕</button></div>
-    <p>Оценки, расписание и рейтинг теперь обновляются через личный сервер — Scriptable больше не нужен.</p>
+    <p>Оценки, расписание и рейтинг обновляются через сервер напрямую — без Scriptable.</p>
     <ol>
-      <li>Открой этот сайт в <b>Safari</b>.</li>
-      <li>Нажми кнопку <b>«Поделиться»</b> (квадрат со стрелкой вверх) → <b>«На экран „Домой“»</b>.</li>
-      <li>Нажми <b>«Добавить»</b> — откроется как обычное приложение iPhone.</li>
+      <li>Открой сайт в <b>Safari</b>.</li>
+      <li>Нажми <b>«Поделиться»</b> (квадрат со стрелкой вверх) → <b>«На экран „Домой“»</b>.</li>
+      <li>Нажми <b>«Добавить»</b> — откроется на весь экран как обычное приложение.</li>
     </ol>
-    <button class="primary wide" onclick="this.closest('dialog').close();setCampus40('sync')">Открыть подключение ›</button>`;
+    <button class="primary wide" onclick="this.closest('dialog').close();openCampus45()">Войти в МГЮА ›</button>`;
   document.body.appendChild(dialog);
   dialog.addEventListener('close', () => dialog.remove(), { once: true });
   dialog.showModal();
 }
 
-homeSchedule52 = function() {
-  if (campus40.last45?.schedule) return webAgenda();
-  const hasToken = !!getServerToken();
-  const action = hasToken
-    ? '<button class="primary wide" onclick="setCampus40(\'sync\')">Обновить данные ›</button>'
-    : '<button class="primary wide" onclick="openCampus45()">Войти в МГЮА ›</button>';
-  return webAgenda().replace(/<div class="home-state52">[\s\S]*$/, `<div class="home-state52">
-    <b>${hasToken ? 'Личный кабинет' : 'Подключи личный кабинет'}</b>
-    <div id="sync-status" role="status">${esc(nativeStatus45 || 'После входа здесь появятся расписание, оценки и рейтинг.')}</div>
-    </div>${action}</div>`);
-};
-
-updatePanel42 = function() {
-  return `<div class="card"><h3>МГЮА · Серверная версия</h3>
-    <p class="note">Оценки, модули, расписание и рейтинг синхронизируются через твой сервер каждые 15 минут.</p>
-    <button class="primary wide" onclick="setCampus40('sync')">Подключение и профиль</button>
-    ${webStandalone ? '' : '<button class="plain wide" onclick="webHelp()">Добавить на экран «Домой»</button>'}</div>`;
-};
-
 function webTint() {
   const m = document.querySelector('meta[name="theme-color"]');
-  if (m) m.content = document.documentElement.dataset.theme === 'dark' ? '#171525' : '#f6f5fc';
+  if (m) m.content = document.documentElement.dataset.theme === 'dark' ? '#090b12' : '#f4f6fb';
 }
 webTint();
 new MutationObserver(webTint).observe(document.documentElement, { attributeFilter: ['data-theme'] });
