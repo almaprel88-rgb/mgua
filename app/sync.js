@@ -147,7 +147,10 @@ async function openMsalDialog() {
   <p class="note">Введи логин и пароль от <b>lk.msal.ru</b> и пройди проверку ниже. Пароль не сохраняется — сервер хранит только твою отдельную сессию для автообновления.</p>
   <div class="stack" style="margin-top:12px">
     <input id="msal-user" type="text" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="Логин lk.msal.ru">
-    <input id="msal-pass" type="password" autocomplete="current-password" placeholder="Пароль lk.msal.ru">
+    <div class="row" style="gap:8px">
+      <input id="msal-pass" type="password" autocomplete="current-password" placeholder="Пароль lk.msal.ru" style="flex:1">
+      <button id="msal-toggle-pass" class="plain" type="button" aria-label="Показать пароль">👁</button>
+    </div>
     <div id="msal-captcha-box" style="min-height:56px;display:grid;place-items:center">
       <div class="small">Загружаем проверку lk.msal.ru…</div>
     </div>
@@ -163,6 +166,10 @@ async function openMsalDialog() {
   const submitBtn = dialog.querySelector('#msal-submit');
   const userIn = dialog.querySelector('#msal-user');
   const passIn = dialog.querySelector('#msal-pass');
+  const togglePass = dialog.querySelector('#msal-toggle-pass');
+  if (togglePass) togglePass.onclick = () => {
+    passIn.type = passIn.type === 'password' ? 'text' : 'password';
+  };
   let altchaPayload = '';
 
   const loadChallenge = async () => {
@@ -241,6 +248,7 @@ async function openMsalDialog() {
       loadChallenge();
     }
   };
+  passIn.onkeydown = e => { if (e.key === 'Enter' && !submitBtn.disabled) submitBtn.click(); };
 }
 
 async function logoutAccount() {
@@ -270,7 +278,8 @@ async function beginSync(interactive = false, forceRemote = true) {
     const cached = await apiFetch('/api/campus');
     applyServerCampus(cached);
     const ageMs = cached.syncedAt ? (Date.now() - Date.parse(cached.syncedAt)) : Infinity;
-    if (cached.connected && !cached.needsLogin && (forceRemote || ageMs > 10 * 60 * 1000)) {
+    const emptyCache = !cached.data || !(cached.data.subjects && cached.data.subjects.length);
+    if (cached.connected && !cached.needsLogin && (forceRemote || emptyCache || ageMs > 10 * 60 * 1000)) {
       syncStatus('Сервер обновляет журнал, расписание и рейтинг…');
       const fresh = await apiFetch('/api/campus/sync', { method: 'POST' });
       applyServerCampus(fresh);
@@ -325,6 +334,9 @@ function startCampusSync() {
     beginSync(false, false);
   } else {
     syncStatus('Войди в личный кабинет МГЮА, чтобы загрузить оценки и расписание.');
+    setTimeout(() => {
+      if (!getServerToken() && !document.querySelector('dialog[open]')) openMsalDialog();
+    }, 450);
   }
   const refresh = () => {
     if (!getServerToken() || Date.now() - syncStarted < 5 * 60 * 1000) return;

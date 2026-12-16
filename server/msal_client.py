@@ -1,12 +1,16 @@
 """Direct HTTP client for https://lk.msal.ru/api (per-user cookie session, no stored passwords)."""
 from __future__ import annotations
 
+import asyncio
 from datetime import datetime, timedelta, timezone
 import json
+import logging
 import re
 from typing import Any
 
 import httpx
+
+logger = logging.getLogger("mgua.msal")
 
 BASE_URL = "https://lk.msal.ru/api"
 ORIGIN = "https://lk.msal.ru"
@@ -86,9 +90,15 @@ def _iso_date(raw: Any) -> str:
         return ""
     m = re.match(r"^(\d{4})-(\d{2})-(\d{2})", s)
     if m:
+        year = int(m.group(1))
+        if year < 2000 or year > 2100:
+            return ""
         return f"{m.group(1)}-{m.group(2)}-{m.group(3)}"
     m = re.match(r"^(\d{2})\.(\d{2})\.(\d{4})", s)
     if m:
+        year = int(m.group(3))
+        if year < 2000 or year > 2100:
+            return ""
         return f"{m.group(3)}-{m.group(2)}-{m.group(1)}"
     return ""
 
@@ -117,7 +127,8 @@ async def login_with_altcha(username: str, password: str, altcha: str) -> tuple[
             try:
                 body = r.json()
                 if isinstance(body, dict) and body.get("message"):
-                    msg = str(body["message"])
+                    raw_msg = body["message"]
+                    msg = ", ".join(map(str, raw_msg)) if isinstance(raw_msg, list) else str(raw_msg)
             except Exception:
                 pass
             return False, [], None, msg
@@ -200,7 +211,8 @@ def _build_institute_semester(course: int, semester: int, disciplines: list[dict
                         pass
                     is_missed = bool(it.get("missed"))
                     ball = it.get("ball")
-                    if not is_missed and (ball is None or _clean(ball) == ""):
+                    has_ball = ball is not None and _clean(ball) != "" and not (isinstance(ball, (int, float)) and ball == 0 and not _iso_date(it.get("date")) and not _clean(it.get("professor")))
+                    if not is_missed and not has_ball:
                         continue
                     val = "Пропуск" if is_missed else _num_str(ball)
                     d_iso = _iso_date(it.get("date"))
@@ -267,10 +279,15 @@ def _build_institute_semester(course: int, semester: int, disciplines: list[dict
 def _parse_schedule(raw: Any) -> tuple[list[dict[str, Any]], list[str]]:
     lessons: list[dict[str, Any]] = []
     days: set[str] = set()
-    if not isinstance(raw, dict):
+
+    if isinstance(raw, list):
+        day_entries = [(item.get("title") if isinstance(item, dict) else "", item) for item in raw]
+    elif isinstance(raw, dict):
+        day_entries = list(raw.items())
+    else:
         return lessons, []
 
-    for key, day_obj in raw.items():
+    for key, day_obj in day_entries:
         if not isinstance(day_obj, dict):
             continue
         day_date = _iso_date(day_obj.get("title") or key)
@@ -308,7 +325,6 @@ def _parse_schedule(raw: Any) -> tuple[list[dict[str, Any]], list[str]]:
                 "teacher": _clean(item.get("teacher") or item.get("professor"))[:600],
             })
 
-    # Deduplicate
     seen: set[tuple[str, ...]] = set()
     unique_lessons: list[dict[str, Any]] = []
     for x in lessons:
@@ -321,7 +337,7 @@ def _parse_schedule(raw: Any) -> tuple[list[dict[str, Any]], list[str]]:
 
 
 async def sync_msal_account(cookies_list: list[dict[str, Any]]) -> dict[str, Any]:
-    """Fetch profile, rating, progress (all semesters of active course + previous), and 3-week schedule."""
+    """Fetch profile, rating, progress (all available semesters), and 4-week schedule."""
     if not cookies_list:
         return {"ok": False, "needsLogin": True, "error": "Кабинет МГЮА не подключён."}
 
@@ -335,6 +351,8 @@ async def sync_msal_account(cookies_list: list[dict[str, Any]]) -> dict[str, Any
 
         user = auth_r.json() if auth_r.content else {}
         subrole = str(user.get("subrole") or "INSTITUTE").upper()
+        cur_course = int(user.get("course") or 1)
+        cur_sem = int(user.get("semester") or 1)
 
         profile: dict[str, str] = {}
         if user.get("name"):
@@ -343,95 +361,115 @@ async def sync_msal_account(cookies_list: list[dict[str, Any]]) -> dict[str, Any
             profile["group"] = _clean(user.get("group"))
         if user.get("course"):
             profile["course"] = _clean(user.get("course"))
-        if user.get("department") or user.get("speciality"):
+        if user.get("speciality") or user.get("department"):
             profile["program"] = _clean(user.get("speciality") or user.get("department"))
 
-        # Fetch student info (rating, group, course)
-        try:
-            info_r = await _authed_get(client, "/student/info")
-            if info_r.status_code == 200 and info_r.content:
-                info = info_r.json()
-                if isinstance(info, dict):
-                    rating_val = info.get("reting") if info.get("reting") is not None else info.get("rating")
-                    if rating_val is not None and _num_str(rating_val):
-                        profile["rating"] = _num_str(rating_val)
-                    for src_k, dst_k in (("group", "group"), ("groupName", "group"), ("course", "course"), ("speciality", "program"), ("direction", "program"), ("department", "program")):
-                        if not profile.get(dst_k) and info.get(src_k):
-                            profile[dst_k] = _clean(info.get(src_k))
-        except Exception:
-            pass
+        # 1. Fetch student info & progress index in parallel
+        async def fetch_info():
+            try:
+                r = await _authed_get(client, "/student/info")
+                return r.json() if r.status_code == 200 and r.content else None
+            except Exception as e:
+                logger.warning("student/info failed: %s", e)
+                return None
 
-        # Fetch progress list
+        async def fetch_progress_index():
+            try:
+                r = await _authed_get(client, "/progress", params={"course": cur_course, "semester": cur_sem})
+                if r.status_code != 200:
+                    logger.warning("progress(%s,%s) returned %s", cur_course, cur_sem, r.status_code)
+                    r = await _authed_get(client, "/progress", params={"course": cur_course, "semester": 1})
+                return r.json() if r.status_code == 200 and r.content else None
+            except Exception as e:
+                logger.warning("progress index failed: %s", e)
+                return None
+
+        today_msk = datetime.now(MSK).date()
+        monday = today_msk - timedelta(days=today_msk.weekday())
+
+        async def fetch_schedule_week(week_offset: int):
+            w_from = monday + timedelta(days=7 * week_offset)
+            w_to = w_from + timedelta(days=6)
+            week_days = [(w_from + timedelta(days=i)).isoformat() for i in range(7)]
+            try:
+                r = await _authed_get(client, "/schedule", params={"from": w_from.isoformat(), "to": w_to.isoformat()})
+                if r.status_code == 200 and r.content:
+                    return _parse_schedule(r.json()), week_days
+                logger.warning("schedule(%s..%s) returned %s", w_from, w_to, r.status_code)
+            except Exception as e:
+                logger.warning("schedule(%s..%s) failed: %s", w_from, w_to, e)
+            return ([], []), week_days
+
+        info_res, prog_raw, *sched_results = await asyncio.gather(
+            fetch_info(),
+            fetch_progress_index(),
+            fetch_schedule_week(-1),
+            fetch_schedule_week(0),
+            fetch_schedule_week(1),
+            fetch_schedule_week(2),
+        )
+
+        if isinstance(info_res, dict):
+            rating_val = info_res.get("reting") if info_res.get("reting") is not None else info_res.get("rating")
+            if rating_val is not None and _num_str(rating_val):
+                profile["rating"] = _num_str(rating_val)
+            for src_k, dst_k in (("group", "group"), ("groupName", "group"), ("course", "course"), ("speciality", "program"), ("direction", "program"), ("department", "program")):
+                if not profile.get(dst_k) and info_res.get(src_k):
+                    profile[dst_k] = _clean(info_res.get(src_k))
+
+        # 2. Fetch details for all semesters in parallel
         all_subjects: list[dict[str, Any]] = []
         all_admissions: list[dict[str, Any]] = []
         all_grades: list[dict[str, Any]] = []
         periods_map: dict[str, str] = {}
         now_iso = datetime.now(timezone.utc).isoformat()
 
-        try:
-            prog_r = await _authed_get(client, "/progress")
-            if prog_r.status_code == 200 and prog_r.content:
-                prog_raw = prog_r.json()
-                if isinstance(prog_raw, list):
-                    # Normalize course/semester buckets
-                    buckets: dict[tuple[int, int], list[dict[str, Any]]] = {}
-                    for entry in prog_raw:
-                        if not isinstance(entry, dict):
-                            continue
-                        c_raw = entry.get("coures") if entry.get("coures") is not None else entry.get("course")
-                        s_raw = entry.get("semester")
-                        if c_raw is None or s_raw is None:
-                            continue
-                        try:
-                            c_num, s_num = int(c_raw), int(s_raw)
-                        except (TypeError, ValueError):
-                            continue
-                        discs = entry.get("disciplines") if isinstance(entry.get("disciplines"), list) else []
-                        buckets[(c_num, s_num)] = discs
+        buckets: dict[tuple[int, int], list[dict[str, Any]]] = {}
+        if isinstance(prog_raw, list):
+            for entry in prog_raw:
+                if not isinstance(entry, dict):
+                    continue
+                c_raw = entry.get("coures") if entry.get("coures") is not None else entry.get("course")
+                s_raw = entry.get("semester")
+                if c_raw is None or s_raw is None:
+                    continue
+                try:
+                    c_num, s_num = int(c_raw), int(s_raw)
+                except (TypeError, ValueError):
+                    continue
+                discs = entry.get("disciplines") if isinstance(entry.get("disciplines"), list) else []
+                buckets[(c_num, s_num)] = discs
 
-                    # Sync all available semesters (latest course first, up to 6 semesters)
-                    ordered = sorted(buckets.keys(), reverse=True)[:6]
-                    for c_num, s_num in ordered:
-                        det_raw = None
-                        try:
-                            det_r = await _authed_get(client, "/progress/details", params={"course": c_num, "semester": s_num})
-                            if det_r.status_code == 200 and det_r.content:
-                                det_raw = det_r.json()
-                        except Exception:
-                            det_raw = None
-                        sem_data = _build_institute_semester(c_num, s_num, buckets[(c_num, s_num)], det_raw)
-                        if sem_data["subjects"]:
-                            all_subjects.extend(sem_data["subjects"])
-                            all_admissions.extend(sem_data["admissions"])
-                            all_grades.extend(sem_data["grades"])
-                            periods_map[sem_data["period"]] = now_iso
-        except Exception:
-            pass
+        ordered = sorted(buckets.keys(), reverse=True)[:6]
 
-        # Fetch schedule for 3 weeks: previous, current, next (Monday..Sunday MSK)
-        today_msk = datetime.now(MSK).date()
-        monday = today_msk - timedelta(days=today_msk.weekday())
+        async def fetch_sem_detail(c_num: int, s_num: int):
+            try:
+                r = await _authed_get(client, "/progress/details", params={"course": c_num, "semester": s_num})
+                if r.status_code == 200 and r.content:
+                    return c_num, s_num, r.json()
+                logger.warning("progress/details(%s,%s) returned %s", c_num, s_num, r.status_code)
+            except Exception as e:
+                logger.warning("progress/details(%s,%s) failed: %s", c_num, s_num, e)
+            return c_num, s_num, None
+
+        if ordered:
+            detail_results = await asyncio.gather(*(fetch_sem_detail(c, s) for c, s in ordered))
+            for c_num, s_num, det_raw in detail_results:
+                sem_data = _build_institute_semester(c_num, s_num, buckets[(c_num, s_num)], det_raw)
+                if sem_data["subjects"]:
+                    all_subjects.extend(sem_data["subjects"])
+                    all_admissions.extend(sem_data["admissions"])
+                    all_grades.extend(sem_data["grades"])
+                    periods_map[sem_data["period"]] = now_iso
+
+        # 3. Combine schedule weeks
         all_schedule: list[dict[str, Any]] = []
         all_coverage: set[str] = set()
-        for week_offset in (-1, 0, 1):
-            w_from = monday + timedelta(days=7 * week_offset)
-            w_to = w_from + timedelta(days=6)
-            for d_i in range(7):
-                all_coverage.add((w_from + timedelta(days=d_i)).isoformat())
-            try:
-                sch_r = await _authed_get(
-                    client,
-                    "/schedule",
-                    params={"from": w_from.isoformat(), "to": w_to.isoformat()},
-                )
-                if sch_r.status_code == 200 and sch_r.content:
-                    w_lessons, w_days = _parse_schedule(sch_r.json())
-                    all_schedule.extend(w_lessons)
-                    all_coverage.update(w_days)
-            except Exception:
-                pass
+        for (w_lessons, w_days), week_days in sched_results:
+            all_schedule.extend(w_lessons)
+            all_coverage.update(w_days)
+            all_coverage.update(week_days)
 
-        # Deduplicate combined schedule
         seen_sch: set[tuple[str, ...]] = set()
         unique_schedule: list[dict[str, Any]] = []
         for x in all_schedule:
@@ -451,12 +489,22 @@ async def sync_msal_account(cookies_list: list[dict[str, Any]]) -> dict[str, Any
             "record": [],
             "documents": [],
         }
+        status_parts = []
+        if all_subjects:
+            status_parts.append(f"{len(all_subjects)} дисц.")
+        if unique_schedule:
+            status_parts.append(f"{len(unique_schedule)} пар")
+        if profile.get("rating"):
+            status_parts.append(f"рейтинг {profile['rating']}")
+        summary = "Обновлено: " + ", ".join(status_parts) + "." if status_parts else "Сессия активна, но данные пока пусты."
+
         return {
             "ok": True,
             "needsLogin": False,
             "subrole": subrole,
             "cookies": new_cookies,
             "syncedAt": now_iso,
+            "summary": summary,
             "data": campus_data,
             "periods46": periods_map,
             "coverage46": sorted(all_coverage),

@@ -230,7 +230,7 @@ async def _run_sync(uid: str) -> dict[str, Any]:
                 name = (result.get("data") or {}).get("profile", {}).get("name", "")
                 label = _short_label(name, row.get("label") or "Студент")
                 campus_payload = {
-                    "status": "Данные МГЮА обновлены с сервера.",
+                    "status": result.get("summary") or "Данные МГЮА обновлены с сервера.",
                     "syncedAt": result["syncedAt"],
                     "data": result["data"],
                     "periods46": result["periods46"],
@@ -483,6 +483,14 @@ async def index_page():
     if not index_file.exists():
         return JSONResponse({"ok": True, "message": "MGUA Multi-User API is running"})
     return FileResponse(index_file, media_type="text/html; charset=utf-8")
+
+
+@app.get("/favicon.ico")
+async def favicon():
+    icon = PUBLIC_DIR / "icon-180.png"
+    if icon.is_file():
+        return FileResponse(icon, media_type="image/png")
+    raise HTTPException(status_code=404, detail="Not found")
 
 
 @app.get("/{asset_path:path}")
