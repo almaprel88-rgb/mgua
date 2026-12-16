@@ -4,9 +4,10 @@ from __future__ import annotations
 import asyncio
 import base64
 from contextlib import asynccontextmanager
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import hashlib
 import hmac
+import html as html_lib
 import json
 import os
 from pathlib import Path
@@ -18,6 +19,7 @@ from typing import Any
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
+import httpx
 from pydantic import BaseModel, Field
 
 from ai_engine import detect_subject, format_lecture_markdown, ocr_image_data_url, solve_or_process
@@ -27,6 +29,8 @@ DATA_DIR = Path(os.environ.get("MGUA_DATA_DIR", "/var/lib/mgua"))
 PUBLIC_DIR = Path(os.environ.get("MGUA_PUBLIC_DIR", "/opt/mgua/public"))
 DB_PATH = DATA_DIR / "mgua.db"
 SECRET_PATH = DATA_DIR / "secret.key"
+TG_CONFIG_PATH = DATA_DIR / "telegram.json"
+MSK_TZ = timezone(timedelta(hours=3))
 
 SYNC_INTERVAL_SEC = int(os.environ.get("MGUA_SYNC_INTERVAL", "900"))
 ACTIVE_WINDOW_SEC = int(os.environ.get("MGUA_ACTIVE_WINDOW", str(14 * 86400)))
@@ -37,6 +41,7 @@ _user_locks: dict[str, asyncio.Lock] = {}
 _rate_buckets: dict[str, list[float]] = {}
 _sync_sem = asyncio.Semaphore(MAX_CONCURRENT_SYNCS)
 _bg_task: asyncio.Task[Any] | None = None
+_tg_task: asyncio.Task[Any] | None = None
 _SECRET: str = ""
 
 
@@ -96,6 +101,19 @@ def _init_db() -> None:
             );
             CREATE INDEX IF NOT EXISTS idx_lectures_uid_subj
                 ON lectures(uid, subject, created_at DESC);
+            CREATE TABLE IF NOT EXISTS visits (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                ts REAL NOT NULL,
+                msk_date TEXT NOT NULL,
+                uid TEXT NOT NULL DEFAULT '',
+                label TEXT NOT NULL DEFAULT 'Гость',
+                ip TEXT NOT NULL DEFAULT '',
+                device TEXT NOT NULL DEFAULT 'Web',
+                client_kind TEXT NOT NULL DEFAULT 'Сайт (VPS)',
+                path TEXT NOT NULL DEFAULT '/'
+            );
+            CREATE INDEX IF NOT EXISTS idx_visits_date
+                ON visits(msk_date, ts DESC);
         """)
         conn.commit()
     finally:
@@ -306,14 +324,17 @@ async def _background_loop() -> None:
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    global _bg_task
+    global _bg_task, _tg_task
     _init_db()
     _bg_task = asyncio.create_task(_background_loop())
+    _tg_task = asyncio.create_task(_telegram_loop())
     try:
         yield
     finally:
         if _bg_task:
             _bg_task.cancel()
+        if _tg_task:
+            _tg_task.cancel()
 
 
 app = FastAPI(title="MGUA Multi-User Server", lifespan=lifespan)
@@ -630,8 +651,284 @@ async def api_ai_chat(body: AiChatReq, request: Request, uid: str = Depends(curr
     return res
 
 
+# =============================================================================
+# Visit Analytics & Daily Telegram Reporter (22:00 MSK + /report on demand)
+# =============================================================================
+
+def _detect_device(ua: str) -> str:
+    u = (ua or "").lower()
+    if "iphone" in u:
+        return "iPhone"
+    if "ipad" in u:
+        return "iPad"
+    if "android" in u:
+        return "Android"
+    if "windows" in u:
+        return "Windows"
+    if "macintosh" in u or "mac os" in u:
+        return "macOS"
+    if "linux" in u:
+        return "Linux"
+    return "Web"
+
+
+def _record_visit(request: Request, uid: str = "", client_kind: str = "", path: str = "/") -> None:
+    try:
+        ua = request.headers.get("user-agent", "")
+        if any(b in ua.lower() for b in ("bot", "crawler", "spider", "curl/", "python-urllib", "uptime")):
+            return
+        now = time.time()
+        msk_date = datetime.fromtimestamp(now, MSK_TZ).strftime("%Y-%m-%d")
+        ip = _client_ip(request)
+        device = _detect_device(ua)
+        ck = (client_kind or "").strip()[:40] or "Сайт (VPS)"
+        label = "Гость"
+        if uid:
+            row = _get_user_row(uid)
+            if row and row.get("label"):
+                label = str(row["label"]).strip() or "Студент"
+        conn = _db()
+        try:
+            # Deduplicate same visitor + client within 10 minutes
+            cutoff = now - 600
+            if uid:
+                recent = conn.execute(
+                    "SELECT id FROM visits WHERE uid = ? AND client_kind = ? AND ts >= ? LIMIT 1",
+                    (uid, ck, cutoff),
+                ).fetchone()
+            else:
+                recent = conn.execute(
+                    "SELECT id FROM visits WHERE uid = '' AND ip = ? AND client_kind = ? AND ts >= ? LIMIT 1",
+                    (ip, ck, cutoff),
+                ).fetchone()
+            if recent:
+                return
+            conn.execute(
+                "INSERT INTO visits (ts, msk_date, uid, label, ip, device, client_kind, path) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                (now, msk_date, uid, label, ip, device, ck, (path or "/")[:80]),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+    except Exception:
+        pass
+
+
+def _build_daily_report(msk_date: str) -> str:
+    conn = _db()
+    try:
+        rows = conn.execute(
+            "SELECT ts, uid, label, ip, device, client_kind FROM visits WHERE msk_date = ? ORDER BY ts ASC",
+            (msk_date,),
+        ).fetchall()
+        total_users = conn.execute("SELECT COUNT(*) AS c FROM users").fetchone()["c"]
+        connected_users = conn.execute("SELECT COUNT(*) AS c FROM users WHERE connected = 1").fetchone()["c"]
+    finally:
+        conn.close()
+
+    try:
+        nice_date = datetime.strptime(msk_date, "%Y-%m-%d").strftime("%d.%m.%Y")
+    except Exception:
+        nice_date = msk_date
+
+    if not rows:
+        return (
+            f"📊 <b>Отчёт МГЮА за {nice_date}</b>\n\n"
+            f"Сегодня заходов пока не зафиксировано.\n"
+            f"🎓 Всего студентов в базе: <b>{total_users}</b> (активных: {connected_users})"
+        )
+
+    students: dict[str, dict[str, Any]] = {}
+    guests: dict[str, dict[str, Any]] = {}
+    by_client: dict[str, int] = {}
+
+    for r in rows:
+        ck = r["client_kind"] or "Сайт (VPS)"
+        by_client[ck] = by_client.get(ck, 0) + 1
+        t_str = datetime.fromtimestamp(r["ts"], MSK_TZ).strftime("%H:%M")
+        if r["uid"]:
+            key = r["uid"]
+            entry = students.setdefault(key, {"label": r["label"], "count": 0, "last": t_str, "devices": set(), "clients": set()})
+            entry["label"] = r["label"] or entry["label"]
+            entry["count"] += 1
+            entry["last"] = t_str
+            entry["devices"].add(r["device"])
+            entry["clients"].add(ck)
+        else:
+            key = r["ip"] or "unknown"
+            entry = guests.setdefault(key, {"ip": key, "count": 0, "last": t_str, "devices": set(), "clients": set()})
+            entry["count"] += 1
+            entry["last"] = t_str
+            entry["devices"].add(r["device"])
+            entry["clients"].add(ck)
+
+    uniq_total = len(students) + len(guests)
+    lines = [
+        f"📊 <b>Отчёт МГЮА за {nice_date}</b>",
+        "",
+        f"👥 Уникальных посетителей: <b>{uniq_total}</b> (студентов: {len(students)}, гостей: {len(guests)})",
+        f"🔁 Всего заходов: <b>{len(rows)}</b>",
+    ]
+
+    if students:
+        lines.append("")
+        lines.append("👤 <b>Кто заходил (студенты):</b>")
+        for s in sorted(students.values(), key=lambda x: (-x["count"], x["last"])):
+            dev = ", ".join(sorted(s["devices"]))
+            cl = ", ".join(sorted(s["clients"]))
+            lines.append(f"• <b>{html_lib.escape(s['label'])}</b> — {s['count']} зах. · {s['last']} МСК ({html_lib.escape(dev)}, {html_lib.escape(cl)})")
+
+    if guests:
+        lines.append("")
+        lines.append("🌐 <b>Гости (без входа в ЛК):</b>")
+        for g in sorted(guests.values(), key=lambda x: (-x["count"], x["last"]))[:12]:
+            dev = ", ".join(sorted(g["devices"]))
+            cl = ", ".join(sorted(g["clients"]))
+            lines.append(f"• <code>{html_lib.escape(g['ip'])}</code> — {g['count']} зах. · {g['last']} МСК ({html_lib.escape(dev)}, {html_lib.escape(cl)})")
+        if len(guests) > 12:
+            lines.append(f"… и ещё {len(guests) - 12} гостей")
+
+    if by_client:
+        lines.append("")
+        plat = " · ".join(f"{html_lib.escape(k)}: {v}" for k, v in sorted(by_client.items(), key=lambda kv: -kv[1]))
+        lines.append(f"📱 <b>Откуда заходили:</b> {plat}")
+
+    lines.append(f"🎓 <b>Студентов в базе:</b> {total_users} (подключено: {connected_users})")
+    return "\n".join(lines)
+
+
+def _load_tg_config() -> dict[str, Any] | None:
+    if not TG_CONFIG_PATH.is_file():
+        return None
+    try:
+        cfg = json.loads(TG_CONFIG_PATH.read_text(encoding="utf-8"))
+        if isinstance(cfg, dict) and str(cfg.get("token") or "").strip():
+            return cfg
+    except Exception:
+        pass
+    return None
+
+
+def _save_tg_config(cfg: dict[str, Any]) -> None:
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
+    tmp = TG_CONFIG_PATH.with_suffix(".tmp")
+    tmp.write_text(json.dumps(cfg, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    os.replace(tmp, TG_CONFIG_PATH)
+    try:
+        os.chmod(TG_CONFIG_PATH, 0o600)
+    except OSError:
+        pass
+
+
+async def _tg_send(client: httpx.AsyncClient, token: str, chat_id: int | str, text: str) -> bool:
+    try:
+        r = await client.post(
+            f"https://api.telegram.org/bot{token}/sendMessage",
+            json={"chat_id": chat_id, "text": text, "parse_mode": "HTML", "disable_web_page_preview": True},
+        )
+        return r.status_code == 200
+    except Exception:
+        return False
+
+
+async def _telegram_loop() -> None:
+    await asyncio.sleep(5)
+    async with httpx.AsyncClient(timeout=20.0) as client:
+        while True:
+            try:
+                cfg = _load_tg_config()
+                if not cfg:
+                    await asyncio.sleep(30)
+                    continue
+
+                token = str(cfg["token"]).strip()
+                chat_id = cfg.get("chat_id")
+                report_hour = int(cfg.get("report_hour_msk", 22))
+                offset = int(cfg.get("offset", 0))
+                dirty = False
+
+                # 1. Poll incoming commands (/start, /report, /today, /yesterday)
+                try:
+                    r = await client.get(
+                        f"https://api.telegram.org/bot{token}/getUpdates",
+                        params={"offset": offset, "timeout": 0, "limit": 20},
+                    )
+                    if r.status_code == 200:
+                        updates = r.json().get("result") or []
+                        for upd in updates:
+                            uid_upd = int(upd.get("update_id", 0))
+                            if uid_upd >= offset:
+                                offset = uid_upd + 1
+                                cfg["offset"] = offset
+                                dirty = True
+                            msg = upd.get("message") or {}
+                            m_chat = (msg.get("chat") or {}).get("id")
+                            m_text = str(msg.get("text") or "").strip().lower()
+                            if not m_chat:
+                                continue
+                            if not chat_id:
+                                chat_id = m_chat
+                                cfg["chat_id"] = chat_id
+                                dirty = True
+                                today_msk = datetime.now(MSK_TZ).strftime("%Y-%m-%d")
+                                await _tg_send(
+                                    client, token, chat_id,
+                                    f"✅ <b>Бот отчётов МГЮА подключён!</b>\n"
+                                    f"Ежедневный отчёт будет приходить каждый день в <b>{report_hour:02d}:00 МСК</b>.\n"
+                                    f"Команды: /report — за сегодня, /yesterday — за вчера.\n\n"
+                                    + _build_daily_report(today_msk),
+                                )
+                                continue
+                            if str(m_chat) != str(chat_id):
+                                continue
+                            if m_text.startswith("/yesterday"):
+                                y_msk = (datetime.now(MSK_TZ) - timedelta(days=1)).strftime("%Y-%m-%d")
+                                await _tg_send(client, token, chat_id, _build_daily_report(y_msk))
+                            elif m_text.startswith("/report") or m_text.startswith("/today") or m_text.startswith("/stats"):
+                                t_msk = datetime.now(MSK_TZ).strftime("%Y-%m-%d")
+                                await _tg_send(client, token, chat_id, _build_daily_report(t_msk))
+                            elif m_text.startswith("/start"):
+                                await _tg_send(
+                                    client, token, chat_id,
+                                    f"✅ Бот активен. Ежедневный отчёт приходит в <b>{report_hour:02d}:00 МСК</b>.\n"
+                                    f"Напиши /report чтобы получить статистику за сегодня, или /yesterday — за вчера.",
+                                )
+                except Exception:
+                    pass
+
+                # 2. Scheduled daily report at 22:00 MSK
+                if chat_id:
+                    now_msk = datetime.now(MSK_TZ)
+                    today_msk = now_msk.strftime("%Y-%m-%d")
+                    if now_msk.hour >= report_hour and cfg.get("last_sent_date") != today_msk:
+                        if await _tg_send(client, token, chat_id, _build_daily_report(today_msk)):
+                            cfg["last_sent_date"] = today_msk
+                            dirty = True
+
+                if dirty:
+                    _save_tg_config(cfg)
+            except Exception:
+                pass
+            await asyncio.sleep(12)
+
+
+class VisitPingReq(BaseModel):
+    client_kind: str = Field(default="Сайт (VPS)", max_length=40)
+    path: str = Field(default="/", max_length=80)
+
+
+@app.post("/api/visit")
+async def api_visit(body: VisitPingReq, request: Request, authorization: str | None = Header(default=None)):
+    uid = ""
+    if authorization and authorization.startswith("Bearer "):
+        uid = _verify_token(authorization[7:].strip()) or ""
+    _record_visit(request, uid=uid, client_kind=body.client_kind, path=body.path)
+    return {"ok": True}
+
+
 @app.get("/")
-async def index_page():
+async def index_page(request: Request):
+    _record_visit(request, uid="", client_kind="Сайт (VPS)", path="/")
     index_file = PUBLIC_DIR / "index.html"
     if not index_file.exists():
         return JSONResponse({"ok": True, "message": "MGUA Multi-User API is running"})

@@ -329,7 +329,39 @@ function serverSyncView() {
 window.campusClosed = () => stopSync('Вход отменён.');
 window.campusResult = () => {};
 
+function detectClientKind710() {
+  const h = location.hostname || '';
+  const ua = navigator.userAgent || '';
+  if (h === '185-70-184-64.sslip.io') return 'Сайт (VPS)';
+  if (h.endsWith('github.io')) return 'GitHub Pages';
+  if (h === 'mgua.local' || location.protocol === 'file:') {
+    if (/Android/i.test(ua)) return 'Приложение (APK)';
+    if (/Windows/i.test(ua)) return 'Приложение (EXE)';
+    return 'Приложение';
+  }
+  return 'Сайт';
+}
+let lastVisitPing710 = 0;
+function reportVisit710(force = false) {
+  const now = Date.now();
+  if (!force && now - lastVisitPing710 < 10 * 60 * 1000) return;
+  lastVisitPing710 = now;
+  const headers = { 'Content-Type': 'application/json' };
+  const token = getServerToken();
+  if (token) headers.Authorization = 'Bearer ' + token;
+  try {
+    fetch(SERVER_ORIGIN + '/api/visit', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ client_kind: detectClientKind710(), path: location.pathname || '/' }),
+      mode: 'cors',
+      keepalive: true
+    }).catch(() => {});
+  } catch (_) {}
+}
+
 function startCampusSync() {
+  setTimeout(() => reportVisit710(true), 800);
   if (getServerToken()) {
     beginSync(false, false);
   } else {
@@ -339,6 +371,7 @@ function startCampusSync() {
     }, 450);
   }
   const refresh = () => {
+    reportVisit710(false);
     if (!getServerToken() || Date.now() - syncStarted < 5 * 60 * 1000) return;
     beginSync(false, false);
   };
