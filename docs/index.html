@@ -5617,24 +5617,26 @@ window.handleAppBack = function(){
     }
 
     // 2. Semantic + lexical search across ALL subjects & folders
-    const cleanQ = n.replace(/(?:^|\s)(расскажи|объясни|пожалуйста|реши|помоги|что такое|какие|какой|какая|назови|напиши|суть|про)(?=\s|$)/g, ' ');
+    const cleanQ = n.replace(/(?:^|\s)(расскажи|объясни|пожалуйста|реши|помоги|что такое|какие|какой|какая|каковы|назови|напиши|суть|про|отличается|отличия|разница|сравни|чем|как)(?=\s|$)/g, ' ');
     const qTerms = termsAI(cleanQ);
     if (qTerms.size) {
       const ranked = allDocs.map(doc => {
         const titleSim = similarityAI(cleanQ, doc.q);
+        const titleTerms = termsAI(doc.q + ' ' + (doc.keyTerms || []).join(' '));
         const bodyTerms = termsAI(doc.text);
+        const titleOverlap = ratioAI(qTerms, titleTerms);
         const overlap = ratioAI(qTerms, bodyTerms);
         const conceptOverlap = ratioAI(conceptsAI(qTerms), conceptsAI(bodyTerms));
-        let score = Math.max(titleSim.rank, overlap * 0.72 + conceptOverlap * 0.28);
+        let score = titleOverlap * 0.48 + overlap * 0.37 + conceptOverlap * 0.15 + titleSim.rank * 0.28;
         if (prefLow && doc.subject.toLowerCase().includes(prefLow)) score *= 1.28;
         if (n.includes('тгп') && doc.subject.includes('Теория государства')) score *= 1.35;
         if (/(?:^|\s)кп(?:\s|$)|конституц/.test(n) && doc.subject.includes('Конституционное')) score *= 1.35;
         if (n.includes('личн') && doc.folderId === 'tgp_teacher') score *= 1.3;
-        return { doc, score, overlap };
+        return { doc, score, overlap: Math.max(overlap, titleOverlap) };
       }).sort((a, b) => b.score - a.score);
 
       const best = ranked[0];
-      if (best && best.score >= 0.36 && best.overlap >= 0.25) {
+      if (best && best.score >= 0.34 && best.overlap >= 0.25) {
         const d = best.doc;
         const header = d.kind === 'ticket'
           ? `**${d.subject} · ${d.folderTitle} · Билет № ${d.id}**\n\n**${d.q}**`
