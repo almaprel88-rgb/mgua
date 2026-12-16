@@ -336,8 +336,9 @@ def format_lecture_markdown(raw_text: str, subject: str) -> tuple[str, str, str]
             if merged and merged[-1] != "":
                 merged.append("")
             continue
-        is_struct = bool(re.match(r"^(?:#+|[-•*▪▫]|(?:\d+|[IVX]+)[.)]|Тема\b|Лекция\b|§|\d+\.\d+)", ln, re.I))
-        if merged and merged[-1] != "" and not is_struct and not re.search(r"[.!?:;)]$", merged[-1]) and len(merged[-1]) < 110:
+        is_struct = bool(re.match(r"^(?:#+|[-•*▪▫]|(?:\d+|[IVX]+)[.)]|Тема\b|Лекция\b|§|\d+\.\d+|[А-ЯA-ZЁ][^—–:\n]{2,48}\s*(?:—|–)\s+)", ln, re.I))
+        prev_is_title = len(merged) == 1 and len(merged[0]) <= 70
+        if merged and merged[-1] != "" and not is_struct and not prev_is_title and not re.search(r"[.!?:;)]$", merged[-1]) and len(merged[-1]) < 110:
             merged[-1] = merged[-1] + " " + ln
         else:
             merged.append(ln)
@@ -749,7 +750,7 @@ async def solve_or_process(
         lines_out = [f"### Разбор теста ({detected_subject})\n"]
         used_lectures_set: set[str] = set()
         for idx, q in enumerate(quiz, 1):
-            q_text = q["question"]
+            q_text = re.sub(r"^(?:Вопрос\s*)?\d{1,2}[.)]\s*", "", q["question"], flags=re.I).strip()
             opt_scores: list[tuple[float, str, str, dict[str, Any] | None]] = []
             for letter, opt_txt in q["options"]:
                 hits = _rank_passages(q_text + " " + opt_txt, docs, subject_hint=detected_subject)
