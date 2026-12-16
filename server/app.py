@@ -450,13 +450,19 @@ async def msal_login(body: MsalLoginReq, request: Request):
         conn.close()
 
     synced = await _run_sync(uid)
+    v = _record_visit(request, uid=uid, path="/login")
+    if v:
+        asyncio.create_task(_notify_visit_if_enabled(v))
     token = _sign_token(uid)
     synced["token"] = token
     return synced
 
 
 @app.get("/api/me")
-async def get_me(uid: str = Depends(current_user)):
+async def get_me(request: Request, uid: str = Depends(current_user)):
+    v = _record_visit(request, uid=uid, path="/me")
+    if v:
+        asyncio.create_task(_notify_visit_if_enabled(v))
     row = _get_user_row(uid)
     return {
         "id": uid,
@@ -662,26 +668,38 @@ def _detect_device(ua: str) -> str:
     if "ipad" in u:
         return "iPad"
     if "android" in u:
-        return "Android"
+        return "Планшет Android" if "mobile" not in u else "Телефон Android"
     if "windows" in u:
-        return "Windows"
+        return "Windows ПК"
     if "macintosh" in u or "mac os" in u:
-        return "macOS"
+        return "Mac"
     if "linux" in u:
         return "Linux"
-    return "Web"
+    return "Браузер"
 
 
-def _record_visit(request: Request, uid: str = "", client_kind: str = "", path: str = "/") -> None:
+def _infer_client_kind(request: Request, explicit: str = "") -> str:
+    if explicit and explicit.strip():
+        return explicit.strip()[:40]
+    origin = (request.headers.get("origin") or request.headers.get("referer") or "").lower()
+    ua = (request.headers.get("user-agent") or "").lower()
+    if "github.io" in origin:
+        return "GitHub Pages"
+    if "mgua.local" in origin:
+        return "Приложение (APK)" if "android" in ua else ("Приложение (EXE)" if "windows" in ua else "Приложение")
+    return "Сайт (VPS)"
+
+
+def _record_visit(request: Request, uid: str = "", client_kind: str = "", path: str = "/") -> dict[str, Any] | None:
     try:
         ua = request.headers.get("user-agent", "")
         if any(b in ua.lower() for b in ("bot", "crawler", "spider", "curl/", "python-urllib", "uptime")):
-            return
+            return None
         now = time.time()
         msk_date = datetime.fromtimestamp(now, MSK_TZ).strftime("%Y-%m-%d")
         ip = _client_ip(request)
         device = _detect_device(ua)
-        ck = (client_kind or "").strip()[:40] or "Сайт (VPS)"
+        ck = _infer_client_kind(request, client_kind)
         label = "Гость"
         if uid:
             row = _get_user_row(uid)
@@ -689,27 +707,67 @@ def _record_visit(request: Request, uid: str = "", client_kind: str = "", path: 
                 label = str(row["label"]).strip() or "Студент"
         conn = _db()
         try:
-            # Deduplicate same visitor + client within 10 minutes
-            cutoff = now - 600
+            # If a logged-in student just hit GET / as "Гость" from the same IP within 3 min, upgrade that row to their real name!
+            if uid:
+                guest_row = conn.execute(
+                    "SELECT id FROM visits WHERE uid = '' AND ip = ? AND ts >= ? ORDER BY id DESC LIMIT 1",
+                    (ip, now - 180),
+                ).fetchone()
+                if guest_row:
+                    conn.execute(
+                        "UPDATE visits SET uid = ?, label = ?, device = ?, client_kind = ? WHERE id = ?",
+                        (uid, label, device, ck, guest_row["id"]),
+                    )
+                    conn.commit()
+                    return {"ts": now, "uid": uid, "label": label, "ip": ip, "device": device, "client_kind": ck}
+
+            # Deduplicate same visitor + device + client within 15 minutes
+            cutoff = now - 900
             if uid:
                 recent = conn.execute(
-                    "SELECT id FROM visits WHERE uid = ? AND client_kind = ? AND ts >= ? LIMIT 1",
-                    (uid, ck, cutoff),
+                    "SELECT id FROM visits WHERE uid = ? AND device = ? AND client_kind = ? AND ts >= ? LIMIT 1",
+                    (uid, device, ck, cutoff),
                 ).fetchone()
             else:
                 recent = conn.execute(
-                    "SELECT id FROM visits WHERE uid = '' AND ip = ? AND client_kind = ? AND ts >= ? LIMIT 1",
-                    (ip, ck, cutoff),
+                    "SELECT id FROM visits WHERE uid = '' AND ip = ? AND device = ? AND client_kind = ? AND ts >= ? LIMIT 1",
+                    (ip, device, ck, cutoff),
                 ).fetchone()
             if recent:
-                return
+                return None
             conn.execute(
                 "INSERT INTO visits (ts, msk_date, uid, label, ip, device, client_kind, path) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                 (now, msk_date, uid, label, ip, device, ck, (path or "/")[:80]),
             )
             conn.commit()
+            return {"ts": now, "uid": uid, "label": label, "ip": ip, "device": device, "client_kind": ck}
         finally:
             conn.close()
+    except Exception:
+        return None
+
+
+async def _notify_visit_if_enabled(visit: dict[str, Any] | None) -> None:
+    if not visit:
+        return
+    cfg = _load_tg_config()
+    if not cfg or not cfg.get("chat_id"):
+        return
+    if cfg.get("live_alerts", True) is False:
+        return
+    # Only alert immediately for identified students or real browser visits (avoid noisy raw GET / before token upgrade)
+    if not visit.get("uid") and visit.get("client_kind") == "Сайт (VPS)":
+        return
+    t_str = datetime.fromtimestamp(visit["ts"], MSK_TZ).strftime("%H:%M")
+    who = html_lib.escape(visit["label"]) if visit.get("uid") else f"Гость (<code>{html_lib.escape(visit['ip'])}</code>)"
+    msg = (
+        f"🔔 <b>Заход в МГЮА</b> · {t_str} МСК\n"
+        f"👤 <b>{who}</b>\n"
+        f"📱 {html_lib.escape(visit['device'])} · {html_lib.escape(visit['client_kind'])}"
+    )
+    try:
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            await _tg_send(client, str(cfg["token"]).strip(), cfg["chat_id"], msg)
     except Exception:
         pass
 
@@ -887,11 +945,20 @@ async def _telegram_loop() -> None:
                             elif m_text.startswith("/report") or m_text.startswith("/today") or m_text.startswith("/stats"):
                                 t_msk = datetime.now(MSK_TZ).strftime("%Y-%m-%d")
                                 await _tg_send(client, token, chat_id, _build_daily_report(t_msk))
+                            elif m_text.startswith("/alerts"):
+                                cur_state = cfg.get("live_alerts", True) is not False
+                                cfg["live_alerts"] = not cur_state
+                                dirty = True
+                                state_txt = "ВКЛЮЧЕНЫ 🔔" if cfg["live_alerts"] else "ВЫКЛЮЧЕНЫ 🔕"
+                                await _tg_send(client, token, chat_id, f"Мгновенные уведомления о каждом заходе: <b>{state_txt}</b>")
                             elif m_text.startswith("/start"):
                                 await _tg_send(
                                     client, token, chat_id,
                                     f"✅ Бот активен. Ежедневный отчёт приходит в <b>{report_hour:02d}:00 МСК</b>.\n"
-                                    f"Напиши /report чтобы получить статистику за сегодня, или /yesterday — за вчера.",
+                                    f"Команды:\n"
+                                    f"• /report — отчёт за сегодня\n"
+                                    f"• /yesterday — отчёт за вчера\n"
+                                    f"• /alerts — вкл/выкл мгновенные уведомления о заходах",
                                 )
                 except Exception:
                     pass
@@ -922,7 +989,9 @@ async def api_visit(body: VisitPingReq, request: Request, authorization: str | N
     uid = ""
     if authorization and authorization.startswith("Bearer "):
         uid = _verify_token(authorization[7:].strip()) or ""
-    _record_visit(request, uid=uid, client_kind=body.client_kind, path=body.path)
+    v = _record_visit(request, uid=uid, client_kind=body.client_kind, path=body.path)
+    if v:
+        asyncio.create_task(_notify_visit_if_enabled(v))
     return {"ok": True}
 
 
