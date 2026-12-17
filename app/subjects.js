@@ -844,14 +844,17 @@
     if (!box) return;
     const deck = activeDeck72();
     const st = deckState72(deck.id);
-    const qLow = search.toLowerCase();
+    const searchText = text => deck.id === 'latin_zachet'
+      ? text.toLowerCase().normalize('NFD').replace(/[\u0300-\u030c]/g, '')
+      : text.toLowerCase();
+    const qLow = searchText(search);
     const items = deck.items.filter(x => {
       const sc = deckScoreFor72(deck.id, x.id);
       const matchFilter = filter === 'all'
         || (filter === 'fav' && st.fav.includes(x.id))
         || (filter === 'weak' && sc && sc.score < 8)
         || (filter === 'unseen' && !st.seen.includes(x.id));
-      const matchSearch = !qLow || `${x.id} ${x.q} ${x.a} ${(x.keyTerms || []).join(' ')}`.toLowerCase().includes(qLow);
+      const matchSearch = !qLow || searchText(`${x.id} ${x.q} ${x.a} ${(x.keyTerms || []).join(' ')}`).includes(qLow);
       return matchFilter && matchSearch;
     });
 
