@@ -70,9 +70,35 @@
       .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
       .replace(/`([^`]+)`/g, '<code>$1</code>');
 
-    for (const rawLine of lines) {
-      const line = rawLine.trim();
+    const isTableSep = s => /^\|?(?:\s*:?-{2,}:?\s*\|)+\s*:?-{2,}:?\s*\|?$/.test(s);
+    const parseCells = s => {
+      let row = s.trim();
+      if (row.startsWith('|')) row = row.slice(1);
+      if (row.endsWith('|')) row = row.slice(0, -1);
+      return row.split('|').map(c => c.trim());
+    };
+
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i].trim();
       if (!line) { closeLists(); continue; }
+      if (line.includes('|') && i + 1 < lines.length && isTableSep(lines[i + 1].trim())) {
+        closeLists();
+        const headers = parseCells(line);
+        i += 2;
+        const rows = [];
+        while (i < lines.length) {
+          const rLine = lines[i].trim();
+          if (!rLine || !rLine.includes('|')) { i--; break; }
+          rows.push(parseCells(rLine));
+          i++;
+        }
+        html += '<div class="ai-table-wrap"><table><thead><tr>' +
+          headers.map(h => '<th>' + inline(h) + '</th>').join('') +
+          '</tr></thead><tbody>' +
+          rows.map(r => '<tr>' + headers.map((_, idx) => '<td>' + inline(r[idx] || '') + '</td>').join('') + '</tr>').join('') +
+          '</tbody></table></div>';
+        continue;
+      }
       if (/^---+$/.test(line)) { closeLists(); html += '<hr>'; continue; }
       const h3 = line.match(/^###\s+(.+)$/);
       if (h3) { closeLists(); html += '<h3>' + inline(h3[1]) + '</h3>'; continue; }
