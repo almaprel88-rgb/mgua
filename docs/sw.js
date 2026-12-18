@@ -1,15 +1,12 @@
 const scope = self.registration.scope;
 const prefix = 'mgua:' + scope + ':';
-const version = prefix + 'ab80b62bda509a4a';
+const version = prefix + '79cb02b2e9f42461';
 const paths = ["./index.html", "./manifest.webmanifest", "./icon-180.png", "./icon-192.png", "./icon-512.png"];
 const assets = paths.map(path => new URL(path, scope).href);
 
 self.addEventListener('install', event => event.waitUntil((async () => {
   const cache = await caches.open(version);
   await cache.addAll(assets.map(url => new Request(url, {cache:'reload'})));
-  if (!(await self.clients.matchAll({ type: 'window' })).length) {
-    await self.skipWaiting();
-  }
 })()));
 self.addEventListener('message', event => {
   if (event.data && event.data.type === 'SKIP_WAITING') {

@@ -695,6 +695,105 @@
     openQ(ticketId, m, false);
   };
 
+  window.openFlashcards713 = () => {
+    const deck = activeDeck72();
+    const items = (deck.items || []).slice();
+    if (!items.length) return;
+    let idx = 0;
+    let flipped = false;
+    let reverseSide = false;
+
+    const dlg = document.createElement('dialog');
+    dlg.className = 'fc-dialog713';
+    dlg.innerHTML = `<div class="fc-top713">
+        <div>
+          <div class="small">${esc(deck.subject || activeDeckSubject72)}</div>
+          <b id="fc-prog713">Карточка 1 из ${items.length}</b>
+        </div>
+        <div class="row" style="gap:6px">
+          <button type="button" class="plain" id="fc-side713" style="padding:6px 10px;font-size:12px">Вопрос → Ответ</button>
+          <button type="button" class="plain" id="fc-shuf713" style="padding:6px 10px;font-size:12px" title="Перемешать">🔀</button>
+          <button type="button" class="plain" id="fc-close713" aria-label="Закрыть">✕</button>
+        </div>
+      </div>
+      <div class="fc-stage713">
+        <div class="fc-card713" id="fc-card713" tabindex="0" role="button" aria-label="Перевернуть карточку">
+          <div class="fc-face713 front">
+            <span class="pill" id="fc-front-tag713">Вопрос</span>
+            <div class="fc-main713" id="fc-front-txt713"></div>
+            <div class="fc-hint713">Нажми на карточку, чтобы перевернуть ↻</div>
+          </div>
+          <div class="fc-face713 back">
+            <span class="pill good" id="fc-back-tag713">Ответ</span>
+            <div class="fc-main713" id="fc-back-txt713"></div>
+            <div class="fc-hint713">Нажми ещё раз, чтобы вернуть ↺</div>
+          </div>
+        </div>
+      </div>
+      <div class="fc-controls713">
+        <button type="button" class="secondary" id="fc-prev713">‹ Назад</button>
+        <button type="button" class="primary" id="fc-know713">Знаю ✓</button>
+        <button type="button" class="secondary" id="fc-next713">Дальше ›</button>
+      </div>`;
+    document.body.appendChild(dlg);
+
+    const card = dlg.querySelector('#fc-card713');
+    const prog = dlg.querySelector('#fc-prog713');
+    const sideBtn = dlg.querySelector('#fc-side713');
+    const fTag = dlg.querySelector('#fc-front-tag713');
+    const bTag = dlg.querySelector('#fc-back-tag713');
+    const fTxt = dlg.querySelector('#fc-front-txt713');
+    const bTxt = dlg.querySelector('#fc-back-txt713');
+
+    const paintCard = () => {
+      const it = items[idx];
+      flipped = false;
+      card.classList.remove('flipped');
+      prog.textContent = `Карточка ${idx + 1} из ${items.length}`;
+      sideBtn.textContent = reverseSide ? 'Ответ → Вопрос' : 'Вопрос → Ответ';
+      fTag.textContent = reverseSide ? 'Ответ / Перевод' : 'Вопрос / Термин';
+      bTag.textContent = reverseSide ? 'Вопрос / Термин' : 'Ответ / Перевод';
+      fTxt.textContent = reverseSide ? it.a : it.q;
+      bTxt.textContent = reverseSide ? it.q : it.a;
+    };
+
+    const toggleFlip = () => {
+      flipped = !flipped;
+      card.classList.toggle('flipped', flipped);
+    };
+
+    card.onclick = toggleFlip;
+    sideBtn.onclick = () => { reverseSide = !reverseSide; paintCard(); };
+    dlg.querySelector('#fc-shuf713').onclick = () => {
+      for (let i = items.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [items[i], items[j]] = [items[j], items[i]];
+      }
+      idx = 0;
+      paintCard();
+    };
+    dlg.querySelector('#fc-prev713').onclick = () => { idx = (idx - 1 + items.length) % items.length; paintCard(); };
+    dlg.querySelector('#fc-next713').onclick = () => { idx = (idx + 1) % items.length; paintCard(); };
+    dlg.querySelector('#fc-know713').onclick = () => {
+      const st = deckState72(deck.id);
+      if (!st.seen.includes(items[idx].id)) {
+        st.seen.push(items[idx].id);
+        saveDeckState72(deck.id);
+      }
+      idx = (idx + 1) % items.length;
+      paintCard();
+    };
+    dlg.querySelector('#fc-close713').onclick = () => dlg.close();
+    dlg.addEventListener('keydown', e => {
+      if (e.code === 'Space') { e.preventDefault(); toggleFlip(); }
+      else if (e.key === 'ArrowRight') { idx = (idx + 1) % items.length; paintCard(); }
+      else if (e.key === 'ArrowLeft') { idx = (idx - 1 + items.length) % items.length; paintCard(); }
+    });
+    dlg.addEventListener('close', () => { dlg.remove(); render(); }, { once: true });
+    paintCard();
+    dlg.showModal();
+  };
+
   // Override materials50 to route between Subjects Directory, Subject Hub, Subject Scores, and Folder Notes
   materials50 = function() {
     if (!selectedSubject50) return renderSubjectsDirectory72();
@@ -837,6 +936,10 @@
         <button class="deck-tool72" onclick="showList('weak')">
           <strong>Ошибки</strong>
           <small>Сложные вопросы</small>
+        </button>
+        <button class="deck-tool72" style="grid-column:1/-1" onclick="window.openFlashcards713()">
+          <strong>🃏 3D-флеш-карточки</strong>
+          <small>Переворот по нажатию · смена стороны (термин ↔ перевод)</small>
         </button>
       </div>
     </section>

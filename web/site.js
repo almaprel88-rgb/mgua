@@ -38,8 +38,9 @@ webTint();
 new MutationObserver(webTint).observe(document.documentElement, { attributeFilter: ['data-theme'] });
 if ('serviceWorker' in navigator) {
   let reloaded = false;
+  let userRequestedUpdate = false;
   navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (reloaded) return;
+    if (!userRequestedUpdate || reloaded) return;
     reloaded = true;
     location.reload();
   });
@@ -49,7 +50,10 @@ if ('serviceWorker' in navigator) {
       title: 'Доступно обновление',
       subtitle: 'Новая версия сайта и ИИ готова',
       buttonLabel: 'ОБНОВИТЬ',
-      onAction: () => worker.postMessage({ type: 'SKIP_WAITING' })
+      onAction: () => {
+        userRequestedUpdate = true;
+        worker.postMessage({ type: 'SKIP_WAITING' });
+      }
     });
   };
   navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' })

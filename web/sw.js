@@ -7,9 +7,6 @@ const assets = paths.map(path => new URL(path, scope).href);
 self.addEventListener('install', event => event.waitUntil((async () => {
   const cache = await caches.open(version);
   await cache.addAll(assets.map(url => new Request(url, {cache:'reload'})));
-  if (!(await self.clients.matchAll({ type: 'window' })).length) {
-    await self.skipWaiting();
-  }
 })()));
 self.addEventListener('message', event => {
   if (event.data && event.data.type === 'SKIP_WAITING') {
