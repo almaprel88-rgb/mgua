@@ -195,6 +195,20 @@
     go('materials');
   };
 
+  window.copyAiReply71 = (idx, btn) => {
+    const m = chat71[idx];
+    if (!m || !m.reply) return;
+    const done = () => {
+      if (!btn) return;
+      const orig = btn.textContent;
+      btn.textContent = 'Скопировано ✓';
+      setTimeout(() => { btn.textContent = orig; }, 1600);
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(m.reply).then(done).catch(() => {});
+    }
+  };
+
   window.deleteLecture71 = async id => {
     if (!confirm('Удалить эту лекцию?')) return;
     try {
@@ -303,7 +317,7 @@
     const lecCount = lectures71.length;
 
     const messagesHtml = chat71.length
-      ? chat71.map(m => {
+      ? chat71.map((m, idx) => {
           if (m.role === 'user') {
             return `<div class="card ai-msg71 user">
               <div style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(m.text)}</div>
@@ -315,7 +329,10 @@
           if (m.usedLectures && m.usedLectures.length) badges.push(`<span class="pill good">По лекциям (${m.usedLectures.length})</span>`);
           if (m.publishedLecture) badges.push(`<span class="pill good">Опубликовано в Материалы</span>`);
           return `<div class="card ai-msg71 bot">
-            ${badges.length ? `<div class="row" style="flex-wrap:wrap;gap:6px;margin-bottom:8px">${badges.join('')}</div>` : ''}
+            <div class="row between" style="gap:8px;margin-bottom:8px;flex-wrap:wrap">
+              <div class="row" style="flex-wrap:wrap;gap:6px">${badges.join('')}</div>
+              <button type="button" class="plain" style="padding:4px 10px;font-size:12px" onclick="copyAiReply71(${idx}, this)">Копировать</button>
+            </div>
             ${renderMd71(m.reply)}
             ${m.ocrText ? `<details style="margin-top:10px"><summary class="small" style="cursor:pointer;color:var(--accent)">Распознанный текст с фото</summary><p class="note" style="white-space:pre-wrap;margin-top:6px">${esc(m.ocrText)}</p></details>` : ''}
             ${m.publishedLecture ? `<button class="secondary" style="margin-top:12px" onclick="openSubjectMaterials71('${esc(m.publishedLecture.subject)}')">Открыть в «${esc(m.publishedLecture.subject)}» ›</button>` : ''}
