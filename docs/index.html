@@ -833,12 +833,17 @@ nav#nav{
   border:1px solid var(--glass-border-soft);
 }
 .ai-md71 hr{border:0;height:1px;background:var(--line);margin:12px 0}
-.ai-table-wrap{overflow-x:auto;margin:10px 0;border-radius:12px;border:1px solid var(--glass-border-soft);background:var(--glass-sub)}
+.ai-table-wrap{
+  overflow-x:auto;margin:12px 0;border-radius:14px;
+  border:1px solid var(--glass-border-soft);background:var(--glass-sub);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.08);
+}
 .ai-md71 table{width:100%;border-collapse:collapse;font-size:13.5px;line-height:1.45;text-align:left}
-.ai-md71 th,.ai-md71 td{padding:8px 10px;border-bottom:1px solid var(--line);border-right:1px solid var(--line);vertical-align:top}
+.ai-md71 th,.ai-md71 td{padding:9px 12px;border-bottom:1px solid var(--line);border-right:1px solid var(--line);vertical-align:top}
 .ai-md71 th:last-child,.ai-md71 td:last-child{border-right:0}
 .ai-md71 tr:last-child td{border-bottom:0}
-.ai-md71 th{font-weight:700;background:rgba(125,155,255,.10);color:var(--accent)}
+.ai-md71 tbody tr:nth-child(even) td{background:rgba(125,155,255,.045)}
+.ai-md71 th{font-weight:700;background:var(--soft);color:var(--accent);white-space:nowrap}
 .lec-card71{display:grid;gap:10px}
 .lec-meta71{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .mat-grid71{display:grid;gap:10px;margin-top:12px}
@@ -851,32 +856,56 @@ nav#nav{
 .update-toast712{
   position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translateX(-50%);
   z-index:1200;width:min(460px,calc(100vw - 24px));display:flex;align-items:center;gap:12px;
-  padding:12px 14px;border-radius:18px;
-  background:var(--glass-strong,rgba(15,23,42,.92));
-  border:1px solid var(--glass-border,rgba(125,155,255,.35));
-  box-shadow:0 14px 36px rgba(0,0,0,.38),0 0 0 1px rgba(125,155,255,.15) inset;
-  backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);
+  padding:12px 14px;border-radius:20px;color:var(--text);
+  background:var(--glass-strong);
+  border:1px solid var(--glass-border);
+  box-shadow:var(--glass-rim),var(--glass-shadow);
+  backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);
   animation:updatePop712 .28s cubic-bezier(.2,.9,.3,1);
 }
 @keyframes updatePop712{from{opacity:0;transform:translate(-50%,16px)}to{opacity:1;transform:translate(-50%,0)}}
 @media(min-width:920px){.update-toast712{bottom:24px}}
 .update-toast712 .ut-dot{
   width:10px;height:10px;border-radius:50%;flex-shrink:0;
-  background:linear-gradient(135deg,#60a5fa,#a78bfa);box-shadow:0 0 12px rgba(96,165,250,.8);
+  background:linear-gradient(135deg,var(--paint),var(--paint2));box-shadow:0 0 12px var(--glow1);
 }
 .update-toast712 .ut-body{min-width:0;flex:1}
 .update-toast712 .ut-title{font-weight:700;font-size:14px;line-height:1.25}
 .update-toast712 .ut-sub{font-size:12px;color:var(--muted);margin-top:2px;line-height:1.3}
 .update-toast712 .ut-btn{
-  flex-shrink:0;padding:8px 14px;border-radius:12px;border:0;cursor:pointer;
+  flex-shrink:0;padding:9px 15px;border-radius:13px;border:0;cursor:pointer;
   font-weight:700;font-size:12.5px;letter-spacing:.03em;color:#fff;
-  background:linear-gradient(135deg,#4f46e5,#2563eb);
-  box-shadow:0 6px 16px rgba(37,99,235,.35);
+  background:linear-gradient(135deg,var(--paint),var(--paint2));
+  box-shadow:0 6px 18px var(--glow1);
+  transition:transform .16s ease,filter .16s ease;
 }
+.update-toast712 .ut-btn:hover{filter:brightness(1.08)}
+.update-toast712 .ut-btn:active{transform:scale(.96)}
 .update-toast712 .ut-close{
   flex-shrink:0;background:none;border:0;color:var(--muted);cursor:pointer;
   padding:4px 6px;font-size:16px;line-height:1;
 }
+/* Autofill & micro-interaction polish */
+input:-webkit-autofill,input:-webkit-autofill:hover,input:-webkit-autofill:focus{
+  -webkit-text-fill-color:var(--text)!important;
+  -webkit-box-shadow:0 0 0 1000px var(--solid) inset!important;
+  transition:background-color 9999s ease-in-out 0s;
+}
+button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible,a:focus-visible{
+  outline:2px solid var(--accent);outline-offset:2px;
+}
+button:active{transform:scale(.982)}
+.msal-captcha-wrap712{
+  width:100%;min-height:60px;display:grid;place-items:center;padding:10px 12px;
+  border-radius:16px;background:var(--glass-sub);border:1px solid var(--glass-border-soft);
+}
+.ai-quick712{display:flex;gap:7px;flex-wrap:wrap;margin-bottom:2px}
+.ai-quick712 button{
+  padding:6px 11px!important;border-radius:999px!important;font-size:12.5px!important;
+  background:var(--glass-sub)!important;border:1px solid var(--glass-border-soft)!important;
+  color:var(--text)!important;font-weight:600!important;
+}
+.ai-quick712 button:hover{border-color:var(--accent)!important;color:var(--accent)!important}
 
 /* Dialogs & Altcha Liquid Glass */
 .theme-dialog,.editor55{
@@ -1775,7 +1804,7 @@ async function openMsalDialog() {
       <input id="msal-pass" type="password" autocomplete="current-password" placeholder="Пароль lk.msal.ru" style="flex:1">
       <button id="msal-toggle-pass" class="plain" type="button" aria-label="Показать пароль">👁</button>
     </div>
-    <div id="msal-captcha-box" style="min-height:56px;display:grid;place-items:center">
+    <div id="msal-captcha-box" class="msal-captcha-wrap712">
       <div class="small">Загружаем проверку lk.msal.ru…</div>
     </div>
     <div id="msal-err" class="note warn" role="alert"></div>
@@ -3522,6 +3551,11 @@ window.handleAppBack = function(){
     </div>
 
     <section class="card ai-compose71">
+      ${aiMode71 === 'solve' ? `<div class="ai-quick712">
+        <button type="button" onclick="window.__useAiPrompt712('Сделай сводную таблицу по ')">📊 Сделай таблицу</button>
+        <button type="button" onclick="window.__useAiPrompt712('Сравни в таблице: ')">⚖️ Сравни понятия</button>
+        <button type="button" onclick="window.__useAiPrompt712('Объясни простыми словами: ')">💡 Простыми словами</button>
+      </div>` : ''}
       <input id="aiPhotoInput71" type="file" accept="image/*" multiple hidden onchange="handleAiFiles71(this.files);this.value=''">
       ${aiPhotos71.length ? `<div class="ai-thumbs71">${aiPhotos71.map((src, i) => `<div class="ai-thumb71"><img src="${src}" alt="Вложение"><button type="button" aria-label="Удалить" onclick="removeAiPhoto71(${i})">✕</button></div>`).join('')}</div>` : ''}
       <textarea id="aiQuestion71"
@@ -3539,6 +3573,16 @@ window.handleAppBack = function(){
   };
 
   window.__setAiDraft71 = v => { aiDraft71 = v; };
+  window.__useAiPrompt712 = prefix => {
+    const inp = $('aiQuestion71');
+    const cur = (inp ? inp.value : aiDraft71).trim();
+    aiDraft71 = cur ? (prefix + cur) : prefix;
+    if (inp) {
+      inp.value = aiDraft71;
+      inp.focus();
+      inp.setSelectionRange(aiDraft71.length, aiDraft71.length);
+    }
+  };
   window.__pasteAi71 = e => {
     const items = e.clipboardData && e.clipboardData.items;
     if (!items) return;

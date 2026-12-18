@@ -151,7 +151,7 @@ async function openMsalDialog() {
       <input id="msal-pass" type="password" autocomplete="current-password" placeholder="Пароль lk.msal.ru" style="flex:1">
       <button id="msal-toggle-pass" class="plain" type="button" aria-label="Показать пароль">👁</button>
     </div>
-    <div id="msal-captcha-box" style="min-height:56px;display:grid;place-items:center">
+    <div id="msal-captcha-box" class="msal-captcha-wrap712">
       <div class="small">Загружаем проверку lk.msal.ru…</div>
     </div>
     <div id="msal-err" class="note warn" role="alert"></div>

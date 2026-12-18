@@ -364,6 +364,11 @@
     </div>
 
     <section class="card ai-compose71">
+      ${aiMode71 === 'solve' ? `<div class="ai-quick712">
+        <button type="button" onclick="window.__useAiPrompt712('Сделай сводную таблицу по ')">📊 Сделай таблицу</button>
+        <button type="button" onclick="window.__useAiPrompt712('Сравни в таблице: ')">⚖️ Сравни понятия</button>
+        <button type="button" onclick="window.__useAiPrompt712('Объясни простыми словами: ')">💡 Простыми словами</button>
+      </div>` : ''}
       <input id="aiPhotoInput71" type="file" accept="image/*" multiple hidden onchange="handleAiFiles71(this.files);this.value=''">
       ${aiPhotos71.length ? `<div class="ai-thumbs71">${aiPhotos71.map((src, i) => `<div class="ai-thumb71"><img src="${src}" alt="Вложение"><button type="button" aria-label="Удалить" onclick="removeAiPhoto71(${i})">✕</button></div>`).join('')}</div>` : ''}
       <textarea id="aiQuestion71"
@@ -381,6 +386,16 @@
   };
 
   window.__setAiDraft71 = v => { aiDraft71 = v; };
+  window.__useAiPrompt712 = prefix => {
+    const inp = $('aiQuestion71');
+    const cur = (inp ? inp.value : aiDraft71).trim();
+    aiDraft71 = cur ? (prefix + cur) : prefix;
+    if (inp) {
+      inp.value = aiDraft71;
+      inp.focus();
+      inp.setSelectionRange(aiDraft71.length, aiDraft71.length);
+    }
+  };
   window.__pasteAi71 = e => {
     const items = e.clipboardData && e.clipboardData.items;
     if (!items) return;
