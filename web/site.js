@@ -43,7 +43,31 @@ if ('serviceWorker' in navigator) {
     reloaded = true;
     location.reload();
   });
+  const promptSwUpdate = worker => {
+    if (!worker || typeof showUpdateBanner712 !== 'function') return;
+    showUpdateBanner712({
+      title: 'Доступно обновление',
+      subtitle: 'Новая версия сайта и ИИ готова',
+      buttonLabel: 'ОБНОВИТЬ',
+      onAction: () => worker.postMessage({ type: 'SKIP_WAITING' })
+    });
+  };
   navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' })
-    .then(reg => { try { reg.update(); } catch (_) {} })
+    .then(reg => {
+      if (reg.waiting && navigator.serviceWorker.controller) promptSwUpdate(reg.waiting);
+      reg.addEventListener('updatefound', () => {
+        const nw = reg.installing;
+        if (!nw) return;
+        nw.addEventListener('statechange', () => {
+          if (nw.state === 'installed' && navigator.serviceWorker.controller) {
+            promptSwUpdate(nw);
+          }
+        });
+      });
+      const checkSw = () => { try { reg.update(); } catch (_) {} };
+      checkSw();
+      setInterval(checkSw, 5 * 60 * 1000);
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) checkSw(); });
+    })
     .catch(() => {});
 }

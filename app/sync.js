@@ -329,6 +329,29 @@ function serverSyncView() {
 window.campusClosed = () => stopSync('Вход отменён.');
 window.campusResult = () => {};
 
+window.showUpdateBanner712 = function (opts = {}) {
+  if (document.querySelector('.update-toast712')) return;
+  const el = document.createElement('div');
+  el.className = 'update-toast712';
+  el.setAttribute('role', 'status');
+  el.innerHTML = `<span class="ut-dot" aria-hidden="true"></span>
+    <div class="ut-body">
+      <div class="ut-title">${esc(opts.title || 'Вышло обновление')}</div>
+      <div class="ut-sub">${esc(opts.subtitle || 'Нажми, чтобы применить новую версию')}</div>
+    </div>
+    <button type="button" class="ut-btn">${esc(opts.buttonLabel || 'ОБНОВИТЬ')}</button>
+    <button type="button" class="ut-close" aria-label="Скрыть">✕</button>`;
+  const btn = el.querySelector('.ut-btn');
+  const close = el.querySelector('.ut-close');
+  btn.onclick = () => {
+    btn.disabled = true;
+    btn.textContent = 'ОБНОВЛЯЕМ…';
+    if (typeof opts.onAction === 'function') opts.onAction();
+  };
+  close.onclick = () => el.remove();
+  document.body.appendChild(el);
+};
+
 function detectClientKind710() {
   const h = location.hostname || '';
   const ua = navigator.userAgent || '';
