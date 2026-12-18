@@ -221,9 +221,11 @@
     } else {
       (typeof initialSubjects50 !== 'undefined' ? initialSubjects50 : []).forEach(add);
     }
-    // Always include core subjects that already have curated folders
+    // Always include core subjects for the active semester that already have curated folders
+    const activePeriod = typeof activePeriod46 === 'function' ? activePeriod46(fullData) : '';
+    const activeSem = Number(((activePeriod || '').match(/(\d+)\s*семестр/i) || [])[1] || 1);
     Object.entries(CATALOG.subjects || {}).forEach(([k, v]) => {
-      if (v.folders && v.folders.length) add(k);
+      if (v.folders && v.folders.length && Number(v.semester || 1) === activeSem) add(k);
     });
     // Include subjects that have user lectures
     getLectures72().forEach(l => add(l.subject));
