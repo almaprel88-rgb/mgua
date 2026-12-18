@@ -3,7 +3,7 @@
   const LEC_CACHE_KEY = 'mgua.lectures.v1';
   const CHAT_CACHE_KEY = 'mgua.aichat.v71';
 
-  let aiMode71 = 'auto'; // 'auto' | 'solve' | 'lecture'
+  let aiMode71 = 'solve'; // 'solve' | 'tickets' | 'lecture'
   let aiSubject71 = 'auto';
   let aiPhotos71 = [];
   let aiBusy71 = false;
@@ -154,7 +154,7 @@
   };
 
   window.openAiPreset71 = (mode, subject, starterText) => {
-    aiMode71 = mode || 'auto';
+    aiMode71 = (!mode || mode === 'auto') ? 'solve' : mode;
     aiSubject71 = subject || 'auto';
     if (starterText != null) aiDraft71 = starterText;
     go('assistant');
@@ -194,8 +194,10 @@
     const photos = aiPhotos71.slice();
     if (!text && !photos.length) return;
 
+    const effectiveMode = aiMode71 === 'lecture' ? 'lecture' : 'solve';
+
     // 1. Check if it's a local task-planner command (e.g. "Запиши ДЗ по истории на завтра...") when no photo and not lecture mode
-    if (!photos.length && aiMode71 !== 'lecture' && typeof handleTaskChat === 'function') {
+    if (!photos.length && effectiveMode === 'solve' && typeof handleTaskChat === 'function') {
       const planned = handleTaskChat(text);
       if (planned) {
         chat71.push({ role: 'user', text, photos: [] });
@@ -207,30 +209,13 @@
       }
     }
 
-    // 2. If not logged in to server: try local multi-subject ticket AI for text queries before requiring login
+    // 2. Require server session for AI solver and lecture publishing
     if (typeof getServerToken !== 'function' || !getServerToken()) {
-      if (!photos.length && aiMode71 !== 'lecture' && typeof retrieveAI === 'function') {
-        const localHit = retrieveAI(text, aiSubject71 === 'auto' ? '' : aiSubject71);
-        if (localHit && localHit.text) {
-          chat71.push({ role: 'user', text, photos: [] });
-          const firstTicket = (localHit.tickets || [])[0] || null;
-          chat71.push({
-            role: 'bot',
-            reply: localHit.text,
-            subject: (firstTicket && firstTicket.subject) || (aiSubject71 === 'auto' ? '' : aiSubject71),
-            matchedTicket: firstTicket && firstTicket.folderId ? firstTicket : null
-          });
-          aiDraft71 = '';
-          saveChat71();
-          render();
-          return;
-        }
-      }
       openCampus45();
       return;
     }
 
-    chat71.push({ role: 'user', text: text || (aiMode71 === 'lecture' ? 'Фото лекции' : 'Фото задания'), photos: photos.map(p => p.slice(0, 600000)) });
+    chat71.push({ role: 'user', text: text || (effectiveMode === 'lecture' ? 'Фото лекции' : 'Фото задания'), photos: photos.map(p => p.slice(0, 600000)) });
     aiDraft71 = '';
     aiPhotos71 = [];
     aiBusy71 = true;
@@ -246,7 +231,7 @@
         method: 'POST',
         body: {
           message: text,
-          mode: aiMode71,
+          mode: effectiveMode,
           subject: aiSubject71 === 'auto' ? '' : aiSubject71,
           images: photos,
           history,
@@ -254,19 +239,7 @@
         }
       });
 
-      // Fallback enrichment from built-in multi-subject tickets & folders if server found no match
-      let finalReply = res.reply || 'Готово.';
-      let matchedTicket = null;
-      if (res.action !== 'publish_lecture' && (!res.usedLectures || !res.usedLectures.length) && typeof retrieveAI === 'function') {
-        const probe = [text, res.ocrText].filter(Boolean).join(' ');
-        const subjHint = res.subject || (aiSubject71 === 'auto' ? '' : aiSubject71);
-        const localHit = retrieveAI(probe, subjHint);
-        if (localHit && localHit.text && /пока мало материала/i.test(finalReply)) {
-          finalReply = '### Ответ из базы билетов и материалов\n' + localHit.text;
-          const ft = (localHit.tickets || [])[0] || null;
-          if (ft && ft.folderId) matchedTicket = ft;
-        }
-      }
+      const finalReply = res.reply || 'Готово.';
 
       if (res.lecture && res.lecture.id) {
         lectures71 = [res.lecture, ...lectures71.filter(l => l.id !== res.lecture.id)];
@@ -277,10 +250,9 @@
         role: 'bot',
         reply: finalReply,
         ocrText: res.ocrText || '',
-        subject: res.subject || (res.lecture && res.lecture.subject) || (matchedTicket && matchedTicket.subject) || '',
+        subject: res.subject || (res.lecture && res.lecture.subject) || '',
         usedLectures: res.usedLectures || [],
-        publishedLecture: res.lecture || null,
-        matchedTicket
+        publishedLecture: res.lecture || null
       });
       saveChat71();
     } catch (e) {
@@ -321,15 +293,13 @@
             ${renderMd71(m.reply)}
             ${m.ocrText ? `<details style="margin-top:10px"><summary class="small" style="cursor:pointer;color:var(--accent)">Распознанный текст с фото</summary><p class="note" style="white-space:pre-wrap;margin-top:6px">${esc(m.ocrText)}</p></details>` : ''}
             ${m.publishedLecture ? `<button class="secondary" style="margin-top:12px" onclick="openSubjectMaterials71('${esc(m.publishedLecture.subject)}')">Открыть в «${esc(m.publishedLecture.subject)}» ›</button>` : ''}
-            ${m.matchedTicket && m.matchedTicket.kind === 'ticket' ? `<button class="secondary" style="margin-top:12px" onclick="openDeckTicket72('${esc(m.matchedTicket.subject)}','${esc(m.matchedTicket.folderId)}',${Number(m.matchedTicket.id)},'review')">Открыть билет № ${Number(m.matchedTicket.id)} ›</button>` : ''}
           </div>`;
         }).join('')
       : `<div class="card empty60" style="text-align:left;padding:20px!important">
-          <b>ИППУ AI · ДЗ, тесты, фото и лекции</b>
+          <b>ИППУ AI · Помощник по предметам и лекциям</b>
           <div style="margin-top:6px">
-            • Пришли <b>фото или текст ДЗ, теста, контрольной</b> — я просканирую и решу (сначала по твоим лекциям, затем по базе МГЮА).<br>
-            • Переключи на <b>«Добавить лекцию»</b> и пришли фото/текст конспекта — я красиво оформлю её и опубликую прямо в нужный предмет.<br>
-            • На ПК можно вставлять скриншоты прямо через <b>Ctrl+V</b>.
+            • <b>ИИ-решатель</b> — помогает разбирать задачи, тесты и вопросы по предметам (в том числе по фото) на основе загруженных знаний и твоих конспектов.<br>
+            • <b>Добавить лекцию</b> — оформляет фото или текст конспекта и сохраняет в нужный предмет (можно вставлять через <b>Ctrl+V</b>), чтобы ИИ сразу учился по твоим материалам.
           </div>
         </div>`;
 
@@ -346,8 +316,7 @@
 
     <div class="ai-bar71">
       <div class="seg60">
-        <button aria-pressed="${aiMode71 === 'auto'}" onclick="setAiMode71('auto')">Авто</button>
-        <button aria-pressed="${aiMode71 === 'solve'}" onclick="setAiMode71('solve')">Решить ДЗ / тест</button>
+        <button aria-pressed="${aiMode71 !== 'lecture'}" onclick="setAiMode71('solve')">ИИ-решатель</button>
         <button aria-pressed="${aiMode71 === 'lecture'}" onclick="setAiMode71('lecture')">Добавить лекцию</button>
       </div>
       <select aria-label="Предмет" onchange="setAiSubject71(this.value)">
@@ -358,9 +327,9 @@
 
     ${!chat71.length ? `<div class="ai-chips71">
       <button class="plain" onclick="openAiPreset71('solve','auto','')">Решить задание по фото</button>
-      <button class="plain" onclick="openAiPreset71('lecture','auto','')">Загрузить и оформить лекцию</button>
       <button class="plain" onclick="openAiPreset71('solve','Теория государства и права','Назови элементы структуры нормы права и виды юридической ответственности')">Пример по ТГП</button>
-      <button class="plain" onclick="openAiPreset71('auto','auto','Запиши ДЗ по истории на завтра — повторить тему')">Записать ДЗ в задачи</button>
+      <button class="plain" onclick="openAiPreset71('lecture','auto','')">Загрузить и оформить лекцию</button>
+      <button class="plain" onclick="openAiPreset71('solve','auto','Запиши ДЗ по истории на завтра — повторить тему')">Записать ДЗ в задачи</button>
     </div>` : ''}
 
     <div id="aiStream71" class="ai-stream71">
@@ -372,14 +341,14 @@
       <input id="aiPhotoInput71" type="file" accept="image/*" multiple hidden onchange="handleAiFiles71(this.files);this.value=''">
       ${aiPhotos71.length ? `<div class="ai-thumbs71">${aiPhotos71.map((src, i) => `<div class="ai-thumb71"><img src="${src}" alt="Вложение"><button type="button" aria-label="Удалить" onclick="removeAiPhoto71(${i})">✕</button></div>`).join('')}</div>` : ''}
       <textarea id="aiQuestion71"
-        placeholder="${aiMode71 === 'lecture' ? 'Вставь текст лекции или прикрепи фото конспекта (можно Ctrl+V)…' : 'Вставь условие ДЗ, тест, контрольную или прикрепи фото задания (можно Ctrl+V)…'}"
+        placeholder="${aiMode71 === 'lecture' ? 'Вставь текст лекции или прикрепи фото конспекта (можно Ctrl+V)…' : 'Вставь условие ДЗ, тест, вопрос или прикрепи фото задания (можно Ctrl+V)…'}"
         oninput="window.__setAiDraft71(this.value)"
         onpaste="window.__pasteAi71(event)"
         onkeydown="if(event.key==='Enter'&&(event.ctrlKey||event.metaKey)){event.preventDefault();sendAi71();}">${esc(aiDraft71)}</textarea>
       <div class="ai-actions71">
         <button class="secondary" type="button" onclick="pickAiPhotos71()">📷 Фото / Скан (${aiPhotos71.length}/4)</button>
         <button class="primary" type="button" ${aiBusy71 ? 'disabled' : ''} onclick="sendAi71()">
-          ${aiMode71 === 'lecture' ? 'Оформить и опубликовать ↑' : 'Решить / Отправить ↑'}
+          ${aiMode71 === 'lecture' ? 'Оформить и опубликовать ↑' : 'Решить ↑'}
         </button>
       </div>
     </section>`;

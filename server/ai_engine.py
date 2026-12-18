@@ -836,6 +836,12 @@ async def _call_external_llm(
     return None
 
 
+def _clean_topic_title(title: str) -> str:
+    """Strip ticket/exam prefixes from a topic title so AI presents it as pure subject knowledge."""
+    t = re.sub(r"^(?:.*?\s*·\s*)?(?:Билет|Вопрос)\s*№?\s*\d+\s*[:.—–-]?\s*", "", (title or "").strip(), flags=re.I)
+    return t.strip() or (title or "").strip()
+
+
 async def solve_or_process(
     message: str,
     mode: str,
@@ -845,7 +851,7 @@ async def solve_or_process(
     lectures: list[dict[str, Any]],
     user_subjects: list[str],
 ) -> dict[str, Any]:
-    """Main AI entrypoint: OCR photos, optionally format/publish lecture, or solve HW/test/question."""
+    """Main AI entrypoint: OCR photos, format/publish lecture, or solve tasks from subject knowledge."""
     ocr_parts: list[str] = []
     for idx, img in enumerate(images[:4]):
         extracted = ocr_image_data_url(img)
@@ -866,10 +872,10 @@ async def solve_or_process(
             len(combined) > 380 and re.search(r"^(?:лекция|тема\s*№?\s*\d|конспект)", combined.strip(), re.I)
         ):
             intent = "lecture"
-        elif images or re.search(r"(?:реши|помоги с|контрольн|тест|задач[ауи]|дз|домашн|вариант|казус)", low_msg) or _parse_quiz_questions(combined):
-            intent = "solve"
         else:
-            intent = "chat"
+            intent = "solve"
+    elif intent != "lecture":
+        intent = "solve"
 
     detected_subject = detect_subject(combined, user_subjects, explicit_subject=subject)
 
@@ -917,7 +923,7 @@ async def solve_or_process(
             ),
         }
 
-    # 2. SOLVE / CHAT MODE — Build searchable corpus (user's lectures + synced tickets/folders + built-in MGUA KB)
+    # 2. SOLVE MODE — Unified subject-knowledge solver (never exposes ticket numbers/sources)
     docs: list[dict[str, Any]] = []
     for lec in lectures:
         docs.append({
@@ -927,15 +933,11 @@ async def solve_or_process(
             "title": lec["title"],
             "text": lec["content_md"],
         })
-    kb_materials = _load_materials_kb()
-    for item in kb_materials:
+    for item in _load_materials_kb():
         docs.append({
-            "source": "ticket",
+            "source": "kb_material",
             "subject": item.get("subject", ""),
-            "folder": item.get("folder", ""),
-            "folder_id": item.get("folder_id", ""),
-            "ticket_id": item.get("ticket_id"),
-            "title": item.get("title", ""),
+            "title": _clean_topic_title(item.get("title", "")),
             "key_terms": item.get("key_terms") or [],
             "text": item.get("body", ""),
         })
@@ -943,68 +945,28 @@ async def solve_or_process(
         docs.append({
             "source": "kb",
             "subject": item["subject"],
-            "title": item["title"],
+            "title": _clean_topic_title(item["title"]),
             "text": item["body"],
         })
 
-    # Direct ticket lookup if user explicitly asks for a ticket number (e.g. "билет 43" or "билет 5 по тгп")
-    m_ticket = re.search(r"(?:билет|вопрос)\s*№?\s*(\d{1,3})\b", combined.lower())
-    if m_ticket and not images and not _parse_quiz_questions(combined):
-        t_num = int(m_ticket.group(1))
-        low_c = combined.lower()
-        matches = [x for x in kb_materials if x.get("kind") == "ticket" and x.get("ticket_id") == t_num]
-        if len(matches) > 1:
-            if "личн" in low_c:
-                teacher_only = [x for x in matches if x.get("folder_id") == "tgp_teacher"]
-                if teacher_only:
-                    matches = teacher_only
-        if len(matches) > 1:
-            narrowed = [
-                x for x in matches
-                if (detected_subject and x.get("subject", "").lower() == detected_subject.lower())
-                or ("личн" in low_c and x.get("folder_id") == "tgp_teacher")
-                or ("тгп" in low_c and "теория государства" in x.get("subject", "").lower())
-                or ((re.search(r"(?:^|\s)кп(?:\s|$)", low_c) or "конституц" in low_c) and "конституционное" in x.get("subject", "").lower())
-                or ((re.search(r"(?:^|\s)орг(?:\s|$)", low_c) or "государственност" in low_c) and "основы российской" in x.get("subject", "").lower())
-                or (("риторик" in low_c or "краснореч" in low_c) and "риторика" in x.get("subject", "").lower())
-                or (("введени" in low_c or "специальност" in low_c or "професси" in low_c or "этик" in low_c) and "введение в профессию" in x.get("subject", "").lower())
-                or (("экономик" in low_c or "ввп" in low_c or "пигу" in low_c or "монетарн" in low_c or "фискальн" in low_c) and "экономика" in x.get("subject", "").lower())
-                or (("игпзс" in low_c or "зарубежн" in low_c or "хаммурап" in low_c or "салическ" in low_c or "хартия" in low_c) and "зарубежных стран" in x.get("subject", "").lower())
-                or ("истор" in low_c and x.get("subject", "") == "История России")
-            ]
-            if narrowed:
-                matches = narrowed
-        if matches and len(combined) < 120:
-            hit = matches[0]
-            return {
-                "ok": True,
-                "action": "solve",
-                "subject": hit.get("subject") or detected_subject,
-                "ocrText": ocr_text,
-                "usedLectures": [],
-                "reply": (
-                    f"### {hit.get('subject')} · {hit.get('folder')} · Билет № {t_num}\n\n"
-                    f"**{hit.get('question', '')}**\n\n"
-                    f"{hit.get('body', '')}"
-                ),
-            }
-
-    # If external Vision LLM is configured, use it with top lecture passages as RAG context!
+    # If external Vision LLM is configured, use it with background subject knowledge (no ticket references)
     if llm_cfg:
-        top = _rank_passages(combined, docs, subject_hint=detected_subject)[:5]
-        lec_ctx = "\n\n".join(
-            f"[{'Лекция пользователя' if x['source']=='lecture' else 'Справочник'}: {x['subject']} — {x['title']}]\n{x['chunk']}"
+        top = [h for h in _rank_passages(combined, docs, subject_hint=detected_subject) if h["score"] >= 1.8][:5]
+        ctx = "\n\n".join(
+            f"[{'Личная лекция' if x['source'] == 'lecture' else 'Учебный материал'}: {x['subject']} — {x['title']}]\n{x['chunk']}"
             for x in top
         )
         sys_p = (
-            "Ты умный учебный ИИ-помощник студента МГЮА. Решаешь домашние задания, тесты, контрольные работы, юридические казусы и задачи (в том числе по фото). "
-            "Отвечай красиво на русском в Markdown: структурированно, по шагам, с чётким итоговым ответом. "
-            "Если ниже приведены релевантные лекции пользователя — опирайся на них в первую очередь и явно указывай источник (название лекции). "
-            "Если лекций по теме нет — решай самостоятельно максимально точно и понятно."
+            "Ты умный учебный ИИ-помощник студента МГЮА. Решай домашние задания, тесты, контрольные работы, "
+            "юридические казусы, задачи и переводы (в том числе по фото) из своих знаний и учебных материалов.\n"
+            "Правила ответа:\n"
+            "1. Отвечай на русском языке в аккуратном Markdown: по шагам, с чётким итоговым ответом.\n"
+            "2. В юридических задачах опирайся на нормы права, статьи кодексов/законов и теорию.\n"
+            "3. Никогда не ссылайся на экзаменационные билеты и не пиши слова вроде «билет №»."
         )
         prompt = f"Предмет: {detected_subject}\n\n"
-        if lec_ctx:
-            prompt += f"=== МАТЕРИАЛЫ ИЗ ЛЕКЦИЙ ===\n{lec_ctx}\n\n"
+        if ctx:
+            prompt += f"=== УЧЕБНЫЕ МАТЕРИАЛЫ ПО ПРЕДМЕТУ ===\n{ctx}\n\n"
         prompt += f"=== ЗАДАНИЕ ПОЛЬЗОВАТЕЛЯ ===\n{combined or 'Реши задание на прикреплённом фото.'}"
         llm_out = await _call_external_llm(llm_cfg, sys_p, prompt, images, history)
         if llm_out:
@@ -1018,15 +980,16 @@ async def solve_or_process(
                 "reply": llm_out.strip(),
             }
 
-    # Self-contained built-in solver (works 100% offline/on-VPS without any external API key)
+    # Self-contained built-in solver (works 100% on VPS without external API key, no ticket references)
     if not combined:
         return {
             "ok": True,
             "action": "solve",
             "ocrText": "",
+            "usedLectures": [],
             "reply": (
                 "Фото получено, но текст на нём не распознался автоматически (возможно, мелкий шрифт, блики или неразборчивый почерк).\n\n"
-                "**Совет:** сфотографируй текст крупнее и ровнее при хорошем свете либо скопируй условие текстом."
+                "**Совет:** сфотографируй текст крупнее и ровнее при хорошем освещении либо вставь условие текстом."
             ),
         }
 
@@ -1048,10 +1011,10 @@ async def solve_or_process(
             "reply": "### Решение вычислений\n" + "\n".join(math_answers),
         }
 
-    # 2b. Multiple-choice test / control work solver (scores each option against user lectures + KB)
+    # 2b. Multiple-choice test / control work solver (scores each option against subject knowledge)
     quiz = _parse_quiz_questions(combined)
     if quiz:
-        lines_out = [f"### Разбор теста ({detected_subject})\n"]
+        lines_out = [f"### Разбор теста · {detected_subject}\n"]
         used_lectures_set: set[str] = set()
         for idx, q in enumerate(quiz, 1):
             q_text = re.sub(r"^(?:Вопрос\s*)?\d{1,2}[.)]\s*", "", q["question"], flags=re.I).strip()
@@ -1060,7 +1023,6 @@ async def solve_or_process(
                 hits = _rank_passages(q_text + " " + opt_txt, docs, subject_hint=detected_subject)
                 top_hit = hits[0] if hits else None
                 sc = top_hit["score"] if top_hit else 0.0
-                # Extra boost if exact option words appear inside top passage
                 if top_hit:
                     opt_toks = set(_tokenize(opt_txt))
                     chunk_toks = set(_tokenize(top_hit["chunk"]))
@@ -1071,14 +1033,14 @@ async def solve_or_process(
             best_sc, best_letter, best_opt, best_hit = opt_scores[0]
             lines_out.append(f"**{idx}. {q_text}**")
             if best_hit and best_sc >= 2.2:
-                src_tag = f"из лекции «{best_hit['title']}»" if best_hit["source"] == "lecture" else f"по базе «{best_hit['title']}»"
+                clean_title = _clean_topic_title(best_hit["title"])
                 if best_hit["source"] == "lecture":
                     used_lectures_set.add(best_hit["title"])
                 snippet = best_hit["chunk"].replace("\n", " ")[:240]
                 lines_out.append(f"- **Вероятный ответ:** **{best_letter}) {best_opt}**")
-                lines_out.append(f"- **Обоснование ({src_tag}):** {snippet}…\n")
+                lines_out.append(f"- **Пояснение (тема «{clean_title}»):** {snippet}…\n")
             else:
-                lines_out.append(f"- Точного совпадения в сохранённых лекциях и базе по этому вопросу пока нет. Пришли лекцию по теме **«{detected_subject}»** — я запомню её и сразу решу точно.\n")
+                lines_out.append(f"- Точного ответа по этой теме пока нет в памяти. Добавь конспект по предмету **«{detected_subject}»** через **«Добавить лекцию»**, чтобы ИИ изучил тему.\n")
         return {
             "ok": True,
             "action": "solve",
@@ -1088,23 +1050,18 @@ async def solve_or_process(
             "reply": "\n".join(lines_out).strip(),
         }
 
-    # 2c. Open-ended homework / question solver using Lectures RAG + Built-in KB
+    # 2c. Open-ended homework / question solver using subject knowledge + user lectures
     hits = _rank_passages(combined, docs, subject_hint=detected_subject)
     strong = [h for h in hits if h["score"] >= 1.8][:3]
     if strong:
         if strong[0].get("subject") and (not subject or subject == "auto") and detected_subject in ("", "Общие лекции"):
             detected_subject = strong[0]["subject"]
         used_lectures = sorted({h["title"] for h in strong if h["source"] == "lecture"})
-        used_tickets = any(h["source"] == "ticket" for h in strong)
-        parts_out = [f"### Решение / разбор · {detected_subject}\n"]
+        parts_out = [f"### Разбор по предмету · {detected_subject}\n"]
         if used_lectures:
-            parts_out.append("> **Источник:** твои лекции — " + ", ".join(f"«{t}»" for t in used_lectures) + "\n")
-        elif used_tickets:
-            parts_out.append("> **Источник:** база билетов и учебных материалов МГЮА\n")
-        else:
-            parts_out.append("> **Источник:** встроенная учебная база МГЮА (добавь лекции по этому предмету, чтобы ИИ решал строго по твоему преподавателю)\n")
+            parts_out.append("> **Опора на твои лекции:** " + ", ".join(f"«{t}»" for t in used_lectures) + "\n")
         for i, h in enumerate(strong, 1):
-            label = f"Лекция «{h['title']}»" if h["source"] == "lecture" else h["title"]
+            label = f"Лекция «{h['title']}»" if h["source"] == "lecture" else _clean_topic_title(h["title"])
             parts_out.append(f"**{i}. {label}**\n{h['chunk']}\n")
         if math_answers:
             parts_out.append("**Вычисления:**\n" + "\n".join(math_answers))
@@ -1117,19 +1074,17 @@ async def solve_or_process(
             "reply": "\n".join(parts_out).strip(),
         }
 
-    # Nothing matched yet — helpful guidance + show OCR preview if photo was sent
-    hint_msg = (
-        f"### По предмету «{detected_subject}» пока мало материала\n"
-        f"Я просканировал запрос{', включая текст с фото' if ocr_text else ''}, но в сохранённых лекциях и встроенной базе пока нет точного материала по этой теме.\n\n"
-        f"**Как быстро научить меня этой теме:**\n"
-        f"1. Переключи режим вверху чата на **«Добавить лекцию»** и пришли фото конспекта или текст лекции.\n"
-        f"2. Я красиво оформлю лекцию, опубликую её в **«Материалы → {detected_subject}»** и сразу смогу решать ДЗ, тесты и контрольные по ней."
-    )
     return {
         "ok": True,
         "action": "solve",
         "subject": detected_subject,
         "ocrText": ocr_text,
         "usedLectures": [],
-        "reply": hint_msg,
+        "reply": (
+            f"### По теме «{detected_subject}» пока недостаточно информации\n"
+            f"Я просканировал запрос{', включая текст с фото' if ocr_text else ''}, но по этой конкретной формулировке пока нет точного материала.\n\n"
+            f"**Как научить ИИ этой теме:**\n"
+            f"1. Переключи режим выше на **«Добавить лекцию»** и пришли фото конспекта или текст с правилами.\n"
+            f"2. Я оформлю материал в **«Материалы → {detected_subject}»** и сразу смогу использовать его при решении задач."
+        ),
     }
