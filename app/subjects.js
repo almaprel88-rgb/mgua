@@ -52,17 +52,26 @@
     return h;
   }
 
+  function isFirstSemester72() {
+    if (typeof activePeriod46 !== 'function' || typeof data40 !== 'function') return true;
+    const p = activePeriod46(data40());
+    if (!p) return true;
+    const m = String(p).match(/(\d+)\s*семестр/i);
+    return !m || Number(m[1]) === 1;
+  }
+
   function catalogEntry72(subjName) {
     const clean = cleanName72(subjName);
     const low = clean.toLowerCase();
     const map = CATALOG.subjects || {};
-    if (map[clean]) return map[clean];
+    const wrap = v => (isFirstSemester72() ? v : { ...v, folders: [] });
+    if (map[clean]) return wrap(map[clean]);
     for (const [k, v] of Object.entries(map)) {
-      if (k.toLowerCase() === low) return v;
-      if (v.shortName && v.shortName.toLowerCase() === low) return v;
+      if (k.toLowerCase() === low) return wrap(v);
+      if (v.shortName && v.shortName.toLowerCase() === low) return wrap(v);
     }
     for (const [k, v] of Object.entries(map)) {
-      if (low.includes(k.toLowerCase()) || k.toLowerCase().includes(low)) return v;
+      if (low.includes(k.toLowerCase()) || k.toLowerCase().includes(low)) return wrap(v);
     }
     return { shortName: clean, hue: hashHue72(clean), icon: 'book', folders: [] };
   }
@@ -221,12 +230,12 @@
     } else {
       (typeof initialSubjects50 !== 'undefined' ? initialSubjects50 : []).forEach(add);
     }
-    // Always include core subjects for the active semester that already have curated folders
-    const activePeriod = typeof activePeriod46 === 'function' ? activePeriod46(fullData) : '';
-    const activeSem = Number(((activePeriod || '').match(/(\d+)\s*семестр/i) || [])[1] || 1);
-    Object.entries(CATALOG.subjects || {}).forEach(([k, v]) => {
-      if (v.folders && v.folders.length && Number(v.semester || 1) === activeSem) add(k);
-    });
+    // Include curated ticket/credit decks ONLY for 1st semester
+    if (isFirstSemester72()) {
+      Object.entries(CATALOG.subjects || {}).forEach(([k, v]) => {
+        if (v.folders && v.folders.length && Number(v.semester || 1) === 1) add(k);
+      });
+    }
     // Include subjects that have user lectures
     getLectures72().forEach(l => add(l.subject));
 
