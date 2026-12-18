@@ -38,34 +38,34 @@
   -webkit-font-smoothing:antialiased;
 }
 [data-theme=dark]{
-  --bg:#040812;
-  --glass-fill:linear-gradient(145deg,rgba(255,255,255,.125) 0%,rgba(16,28,50,.44) 42%,rgba(9,18,36,.52) 100%);
-  --glass-strong:linear-gradient(145deg,rgba(255,255,255,.16) 0%,rgba(14,24,44,.64) 100%);
-  --glass-sub:linear-gradient(145deg,rgba(255,255,255,.085),rgba(255,255,255,.03));
-  --glass-border:rgba(255,255,255,.20);
-  --glass-border-soft:rgba(255,255,255,.12);
-  --glass-rim:inset 0 1.5px 0 rgba(255,255,255,.32),inset 0 -1px 0 rgba(255,255,255,.06),inset 1px 0 0 rgba(255,255,255,.12);
-  --glass-shadow:0 22px 54px rgba(0,0,0,.46),0 4px 14px rgba(0,0,0,.24);
-  --glass-blur:blur(36px) saturate(215%) brightness(1.05);
-  --card:rgba(16,28,50,.44);
-  --surface-el:rgba(255,255,255,.065);
-  --solid:rgba(10,18,34,.74);
+  --bg:#03060e;
+  --glass-fill:linear-gradient(145deg,rgba(20,32,58,.66) 0%,rgba(9,16,32,.82) 48%,rgba(5,10,20,.90) 100%);
+  --glass-strong:linear-gradient(145deg,rgba(22,36,64,.82) 0%,rgba(8,14,28,.92) 100%);
+  --glass-sub:linear-gradient(145deg,rgba(255,255,255,.05),rgba(5,10,20,.52));
+  --glass-border:rgba(255,255,255,.14);
+  --glass-border-soft:rgba(255,255,255,.09);
+  --glass-rim:inset 0 1px 0 rgba(255,255,255,.20),inset 0 -1px 0 rgba(0,0,0,.28),inset 1px 0 0 rgba(255,255,255,.08);
+  --glass-shadow:0 22px 54px rgba(0,0,0,.58),0 4px 14px rgba(0,0,0,.34);
+  --glass-blur:blur(36px) saturate(190%) brightness(1.0);
+  --card:rgba(8,15,28,.78);
+  --surface-el:rgba(12,22,40,.72);
+  --solid:rgba(6,11,22,.92);
   --text:#f2f7ff;
-  --muted:#98accb;
-  --line:rgba(255,255,255,.12);
-  --line-strong:rgba(255,255,255,.22);
+  --muted:#95a9c8;
+  --line:rgba(255,255,255,.10);
+  --line-strong:rgba(255,255,255,.18);
   --accent:hsl(var(--h),var(--sat,92%),72%);
   --paint:hsl(var(--h),var(--sat,88%),50%);
   --paint2:hsl(var(--h2),var(--sat,84%),43%);
-  --soft:hsla(var(--h),var(--sat,90%),62%,.18);
+  --soft:hsla(var(--h),var(--sat,90%),62%,.16);
   --good:#34d399;--good-bg:rgba(52,211,153,.16);
   --mid:#fbbf24;--mid-bg:rgba(251,191,36,.16);
   --bad:#fb7185;--bad-bg:rgba(251,113,133,.17);
   --green:var(--good);
   --shadow:var(--glass-shadow);
-  --glow1:hsla(var(--h),94%,54%,.42);
-  --glow2:hsla(var(--h2),90%,48%,.34);
-  --glow3:hsla(var(--h3),88%,52%,.28);
+  --glow1:hsla(var(--h),94%,48%,.28);
+  --glow2:hsla(var(--h2),90%,42%,.22);
+  --glow3:hsla(var(--h3),88%,46%,.18);
 }
 
 html{background:var(--bg);color:var(--text)}
@@ -414,7 +414,7 @@ input:focus,textarea:focus,select:focus{
   text-align:center;padding:24px 14px;background:var(--glass-sub);border-radius:18px;
   border:1px dashed var(--glass-border-soft);color:var(--muted);
 }
-.empty60 b{display:block;color:var(--text);font-size:15px;margin-bottom:4px}
+.empty60>b{display:block;color:var(--text);font-size:15px;margin-bottom:4px}
 
 /* Compact tools row */
 .tools-row60{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px}
@@ -770,6 +770,25 @@ button:active{transform:scale(.982)}
   color:var(--text)!important;font-weight:600!important;
 }
 .ai-quick712 button:hover{border-color:var(--accent)!important;color:var(--accent)!important}
+.ai-welcome712{
+  display:grid;gap:12px;padding:18px 18px!important;
+  background:var(--glass-sub)!important;border:1px solid var(--glass-border-soft)!important;
+}
+.ai-welcome712 .aw-head{font-weight:750;font-size:15.5px;color:var(--text);letter-spacing:-.01em}
+.ai-welcome712 .aw-item{
+  display:flex;gap:10px;align-items:flex-start;font-size:13.8px;line-height:1.5;color:var(--muted);
+}
+.ai-welcome712 .aw-item b{color:var(--text);font-weight:650}
+.ai-welcome712 .aw-ico{
+  width:26px;height:26px;border-radius:9px;flex-shrink:0;display:grid;place-items:center;
+  background:var(--soft);font-size:14px;margin-top:1px;
+}
+[data-theme=dark] input,[data-theme=dark] textarea,[data-theme=dark] select{
+  background:rgba(4,9,18,.72)!important;border-color:rgba(255,255,255,.12)!important;
+}
+[data-theme=dark] input:focus,[data-theme=dark] textarea:focus,[data-theme=dark] select:focus{
+  background:rgba(6,13,26,.88)!important;border-color:var(--accent)!important;
+}
 
 /* Dialogs & Altcha Liquid Glass */
 .theme-dialog,.editor55{

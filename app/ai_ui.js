@@ -321,12 +321,10 @@
             ${m.publishedLecture ? `<button class="secondary" style="margin-top:12px" onclick="openSubjectMaterials71('${esc(m.publishedLecture.subject)}')">Открыть в «${esc(m.publishedLecture.subject)}» ›</button>` : ''}
           </div>`;
         }).join('')
-      : `<div class="card empty60" style="text-align:left;padding:20px!important">
-          <b>ИППУ AI · Помощник по предметам и лекциям</b>
-          <div style="margin-top:6px">
-            • <b>ИИ-решатель</b> — помогает разбирать задачи, тесты и вопросы по предметам (в том числе по фото) на основе загруженных знаний и твоих конспектов.<br>
-            • <b>Добавить лекцию</b> — оформляет фото или текст конспекта и сохраняет в нужный предмет (можно вставлять через <b>Ctrl+V</b>), чтобы ИИ сразу учился по твоим материалам.
-          </div>
+      : `<div class="card ai-welcome712">
+          <div class="aw-head">ИППУ AI · Помощник по предметам и лекциям</div>
+          <div class="aw-item"><span class="aw-ico">✨</span><div><b>ИИ-решатель</b> — разбирает задачи, тесты, таблицы и вопросы по всем предметам (в том числе по фото) на основе базы знаний и твоих конспектов.</div></div>
+          <div class="aw-item"><span class="aw-ico">📚</span><div><b>Добавить лекцию</b> — оформляет фото или текст конспекта и сохраняет в нужный предмет (можно вставлять через <code>Ctrl+V</code>), чтобы ИИ сразу учился по твоим материалам.</div></div>
         </div>`;
 
     return `<div class="card-head60" style="margin-bottom:8px">
