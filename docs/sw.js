@@ -1,6 +1,6 @@
 const scope = self.registration.scope;
 const prefix = 'mgua:' + scope + ':';
-const version = prefix + 'de1fc576814f1a89';
+const version = prefix + '624de5304f82b584';
 const paths = ["./index.html", "./manifest.webmanifest", "./icon-180.png", "./icon-192.png", "./icon-512.png"];
 const assets = paths.map(path => new URL(path, scope).href);
 

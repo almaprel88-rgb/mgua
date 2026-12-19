@@ -191,7 +191,7 @@
   }
 
   function renderLesson60(x) {
-    const parts = String(x.time || '—').split(/[–-]/);
+    const parts = String(x.time || '—').split(/[–—-]/);
     const tStart = (parts[0] || '—').trim();
     const tEnd = (parts[1] || '').trim();
     const kind = lessonKind60(x.type, x.subject);
