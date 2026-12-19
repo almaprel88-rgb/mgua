@@ -110,13 +110,19 @@ dialog.mgua-srv-dialog {width:min(450px,94vw);padding:clamp(16px,4vw,26px)}
   nav#nav {height:auto!important;min-height:0!important}
 }
 @media(max-width:919px) {
-  /* The dock has its own space below the scrolling content. */
-  html {overflow:hidden;--dock-space:calc(76px + max(12px,env(safe-area-inset-bottom)))}
-  body {
-    min-height:0!important;height:calc(100vh - var(--dock-space));height:calc(100dvh - var(--dock-space));
-    overflow-y:auto;scroll-padding-block:12px;
+  html,body {overflow:hidden}
+  body {min-height:0!important;padding:0!important}
+  .web-shell {
+    height:100vh;height:100dvh;
+    display:grid;grid-template-rows:minmax(0,1fr) auto;grid-template-columns:minmax(0,1fr);
   }
-  body:has(dialog[open]) {overflow:hidden}
+  #web-content {min-height:0;overflow:auto;scroll-padding-block:12px}
+  body:has(dialog[open]) #web-content {overflow:hidden}
+  .web-shell nav#nav {
+    position:static!important;transform:none!important;justify-self:center;
+    margin:10px 0 max(12px,env(safe-area-inset-bottom))!important;
+    backdrop-filter:none!important;-webkit-backdrop-filter:none!important;
+  }
   body main {padding-bottom:12px!important}
   nav#nav, :root:not([data-theme=dark]) nav#nav {
     background:var(--glass-strong)!important;border-color:var(--glass-border)!important;

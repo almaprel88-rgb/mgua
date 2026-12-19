@@ -42,8 +42,11 @@ def build():
         html = read(Path(tmp) / "index.html")
         parser = read(Path(tmp) / "journal.js")
 
-    # On phones the document body scrolls independently above the dock.
-    html = change(html, "window.scrollTo(0,0)", "window.scrollTo(0,0);document.body.scrollTop=0")
+    # Keep navigation outside the mobile scroll container, including in standalone Safari.
+    html = change(html, "<body><header>", '<body><div class="web-shell"><div id="web-content"><header>')
+    html = change(html, '</main><nav id="nav"></nav>',
+                  '</main></div><nav id="nav" aria-label="Основное меню"></nav></div>')
+    html = change(html, "window.scrollTo(0,0)", "window.scrollTo(0,0);$('web-content').scrollTop=0")
     html = change(html, "</head>", read(WEB / "head.html") +
                   "<style>" + read(WEB / "site.css") + "</style></head>")
     html = change(html, '<button class="iconbtn theme-open"', read(WEB / "install.html") +
