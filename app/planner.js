@@ -248,6 +248,7 @@ function openTasks() {
   go('tasks');
 }
 function taskChat() {
+  if (typeof openAiPreset71 === 'function') return openAiPreset71('solve','auto','Запиши ');
   go('assistant');
   const input=$('aiQuestion');
   if (!input.value) input.value='Запиши ';
@@ -258,11 +259,12 @@ function taskPage() {
   const active=sortedTasks(),done=sortedTasks(true);
   const rows=showDone?done:active;
   return `<div class="row between"><h1>Мои задачи</h1>
-    <button class="primary" onclick="taskChat()">+ Через ИИ</button></div>
+    <div class="row"><button class="primary" onclick="editTask()">+ Задача</button>
+    <button class="plain" onclick="taskChat()">Через ИИ</button></div></div>
     <div class="tasktabs55"><button class="plain" aria-pressed="${!showDone}" onclick="showDone=false;render()">В работе · ${active.length}</button>
     <button class="plain" aria-pressed="${showDone}" onclick="showDone=true;render()">Выполнено · ${done.length}</button></div>
     <div class="card tasklist55">${rows.map(t=>taskRow(t)).join('') ||
-       (showDone?'Выполненных задач пока нет.':'Все задачи выполнены. Новые можно записать в чате с ИИ.')}</div>
+       (showDone?'Выполненных задач пока нет.':'Активных задач нет. Добавь задачу вручную или через ИИ.')}</div>
     <button class="plain" style="margin-top:14px" onclick="go('home')">‹ На главную</button>`;
 }
 function updatePlanner(tasks) {
@@ -277,18 +279,20 @@ function toggleTask(id) {
   updatePlanner(tasks);
 }
 function editTask(id) {
-  const task=readTasks().find(t=>t.id===id);
+  const creating=id===undefined;
+  const task=creating ? {kind:taskKinds[0],subject:'',description:'',date:'',time:'',done:false}
+                      : readTasks().find(t=>t.id===id);
   if(!task)return;
   const dialog=document.createElement('dialog');
   dialog.className='editor55';
-  dialog.innerHTML=`<form><div class="row between"><h2>Изменить задачу</h2>
+  dialog.innerHTML=`<form><div class="row between"><h2>${creating?'Новая задача':'Изменить задачу'}</h2>
     <button class="plain" type="button" aria-label="Закрыть" onclick="this.closest('dialog').close()">✕</button></div>
     <label>Тип<select name="kind">${taskKinds.map(k=>'<option '+(task.kind===k?'selected':'')+'>'+k+'</option>').join('')}</select></label>
     <label>Предмет<input name="subject" required maxlength="1800" value="${esc(task.subject)}"></label>
     <label>Что сделать<textarea name="description" rows="3" maxlength="1800">${esc(task.description)}</textarea></label>
     <div class="dates55"><label>Срок<input name="deadline" type="date" value="${esc(task.date)}"></label>
     <label>Время<input name="clock" type="time" value="${esc(task.time)}"></label></div>
-    <div class="row between"><button class="plain late55" type="button" id="removeTask55">Удалить</button>
+    <div class="row between"><button class="plain late55" type="button" id="removeTask55" ${creating?'hidden':''}>Удалить</button>
     <button class="primary" type="submit">Сохранить</button></div></form>`;
   document.body.append(dialog);
   dialog.onclose=()=>dialog.remove();
@@ -301,7 +305,12 @@ function editTask(id) {
     const updated={...task,kind:values.get('kind'),subject,description:values.get('description').trim(),
                    date:values.get('deadline'),time:values.get('clock')};
     dialog.close();
-    updatePlanner(readTasks().map(t=>t.id===id?updated:t));
+    const tasks=readTasks();
+    if(creating){
+      updated.id=tasks.reduce((max,t)=>Math.max(max,t.id),0)+1;
+      showDone=false;
+      updatePlanner([...tasks,updated]);
+    } else updatePlanner(tasks.map(t=>t.id===id?updated:t));
   };
   dialog.querySelector('#removeTask55').onclick=()=>{
     if(confirm('Удалить задачу?')){

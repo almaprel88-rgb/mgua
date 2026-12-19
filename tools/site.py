@@ -42,6 +42,8 @@ def build():
         html = read(Path(tmp) / "index.html")
         parser = read(Path(tmp) / "journal.js")
 
+    # On phones the document body scrolls independently above the dock.
+    html = change(html, "window.scrollTo(0,0)", "window.scrollTo(0,0);document.body.scrollTop=0")
     html = change(html, "</head>", read(WEB / "head.html") +
                   "<style>" + read(WEB / "site.css") + "</style></head>")
     html = change(html, '<button class="iconbtn theme-open"', read(WEB / "install.html") +

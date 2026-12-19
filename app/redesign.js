@@ -326,7 +326,7 @@
     </section>`;
   };
 
-  home = function() {
+  home = function(progress) {
     const full = data40();
     const d = journalView46(full);
     const name = firstName60();
@@ -345,6 +345,7 @@
     const doneTickets = DATA.filter(x => store.seen.includes(x.id)).length;
     const activeTasks = sortedTasks();
 
+    const guest = progress && !hasToken && !totalSubj && !full.profile?.rating;
     const statusBtn = connected
       ? `<button class="status-chip60" onclick="beginSync(false, true)"><span class="status-dot60 ok"></span>${campus40.importedAt ? esc(shortStamp48(campus40.importedAt)) : 'Синхронизировано'}</button>`
       : `<button class="status-chip60" onclick="openCampus45()"><span class="status-dot60 warn"></span>Войти в МГЮА</button>`;
@@ -362,7 +363,7 @@
       </div>
       ${activeTasks.length
         ? activeTasks.slice(0, 4).map(t => taskRow(t, true)).join('')
-        : '<div class="empty60"><b>Пока чисто</b><div>Добавь ДЗ или попроси ИППУ AI записать задачу.</div></div>'}
+        : '<div class="empty60"><b>Все задачи выполнены</b><div>Добавь задачу вручную или через ИППУ AI.</div></div>'}
     </section>`;
 
     return `<section class="home-hero60">
@@ -371,10 +372,19 @@
           <h1>${name ? 'Привет, ' + esc(name) : 'Учёба в МГЮА'}</h1>
           <div class="hero-date60">${fmt46(date40(), { weekday: 'long', day: 'numeric', month: 'long' })}</div>
         </div>
-        ${statusBtn}
+        ${guest ? `<svg class="academy" aria-hidden="true" viewBox="0 0 164 92" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
+          <circle cx="82" cy="48" r="44" fill="currentColor" opacity=".09"/>
+          <path d="M22 35 82 9l60 26H22Zm9 5h102M26 78h112M20 84h124M12 89h140"/>
+          <path d="M40 45v28m6-28v28m20-28v28m6-28v28m20-28v28m6-28v28m20-28v28m6-28v28M82 18v12m-9-9h18m-18 0-4 7h8l-4-7m18 0-4 7h8l-4-7"/>
+          <path d="M16 49v10m-5-5h10M140 9v12m-6-6h12M28 14h6m-3-3v6"/>
+        </svg>` : statusBtn}
       </div>
       ${liveStatusBanner70(full)}
       <div class="kpi-grid60">
+        ${guest ? `
+        <button class="kpi60" onclick="openSubjects72()"><span>Билеты</span><strong>${progress.totalAll}</strong></button>
+        <button class="kpi60" onclick="openSubjects72()"><span>Изучено</span><strong>${progress.seenAll}</strong></button>
+        <button class="kpi60" onclick="openTasks()"><span>Задачи</span><strong>${activeTasks.length}</strong></button>` : `
         <button class="kpi60" onclick="go('settings')">
           <span>Рейтинг</span>
           <strong>${esc(ratingVal)}</strong>
@@ -389,7 +399,7 @@
           <span>Допуски</span>
           <strong>${esc(admText)}</strong>
           <div class="bar70 ${admClass === 'good' ? 'good' : 'mid'}"><i style="width:${admPct}%"></i></div>
-        </button>
+        </button>`}
       </div>
     </section>
 

@@ -361,7 +361,7 @@
         <button aria-pressed="${aiMode71 === 'lecture'}" onclick="setAiMode71('lecture')">Добавить лекцию</button>
       </div>
       <select aria-label="Предмет" onchange="setAiSubject71(this.value)">
-        <option value="auto" ${aiSubject71 === 'auto' ? 'selected' : ''}>Предмет: определить автоматически</option>
+        <option value="auto" ${aiSubject71 === 'auto' ? 'selected' : ''}>Автовыбор предмета</option>
         ${subjects.map(s => `<option value="${esc(s)}" ${aiSubject71 === s ? 'selected' : ''}>${esc(s)}</option>`).join('')}
       </select>
     </div>

@@ -260,6 +260,8 @@ input:focus,textarea:focus,select:focus{
   pointer-events:none;
 }
 .hero-top60{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;position:relative}
+.hero-top60>div {flex:1 1 9rem}
+.academy {width:clamp(68px,23%,156px);flex:none;color:var(--accent)}
 .hero-date60{font-size:13px;color:var(--muted);text-transform:capitalize;margin-top:3px;font-weight:500}
 .status-chip60{
   display:inline-flex;align-items:center;gap:7px;padding:7px 13px;border-radius:999px;

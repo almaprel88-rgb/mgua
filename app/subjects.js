@@ -1437,7 +1437,7 @@
         }
       }
     }
-    return origHome72()
+    return origHome72({ totalAll, seenAll })
       .replace('<b>Материалы и билеты</b>', '<b>Предметы и материалы</b>')
       .replace(/<span>Изучено \d+ из 80<\/span>/, `<span>Изучено ${seenAll} из ${totalAll || 80}</span>`);
   };
