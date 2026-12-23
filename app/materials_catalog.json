@@ -4662,15 +4662,15 @@
       "folders": [
         {
           "id": "latin_zachet",
-          "title": "45 выражений и терминов",
+          "title": "98 выражений и терминов",
           "subtitle": "Латинские выражения к зачёту с переводом на русский язык и самопроверкой",
           "type": "tickets",
           "icon": "tickets",
           "hue": 14,
           "sections": [
             "A–C",
-            "D–In",
-            "Ius",
+            "D–It",
+            "Iura–L",
             "M–N",
             "O–V"
           ],
@@ -4685,306 +4685,677 @@
             {
               "id": 2,
               "section": 0,
+              "q": "Actio civīlis.",
+              "keyTerms": [],
+              "a": "Цивильный иск."
+            },
+            {
+              "id": 3,
+              "section": 0,
+              "q": "Actio ficticia.",
+              "keyTerms": [],
+              "a": "Иск с фикцией."
+            },
+            {
+              "id": 4,
+              "section": 0,
               "q": "Actio in persōnam.",
               "keyTerms": [],
               "a": "Личный иск (иск к определённому лицу)."
             },
             {
-              "id": 3,
+              "id": 5,
               "section": 0,
               "q": "Actio in rem.",
               "keyTerms": [],
               "a": "Вещный иск (иск о защите права на вещь)."
             },
             {
-              "id": 4,
+              "id": 6,
+              "section": 0,
+              "q": "Actio per formŭlas.",
+              "keyTerms": [],
+              "a": "Формулярный процесс."
+            },
+            {
+              "id": 7,
+              "section": 0,
+              "q": "Actio per leges.",
+              "keyTerms": [],
+              "a": "Легисакционный процесс."
+            },
+            {
+              "id": 8,
+              "section": 0,
+              "q": "Actio praetoria.",
+              "keyTerms": [],
+              "a": "Преторский иск."
+            },
+            {
+              "id": 9,
+              "section": 0,
+              "q": "Actus.",
+              "keyTerms": [],
+              "a": "Право прогона скота."
+            },
+            {
+              "id": 10,
+              "section": 0,
+              "q": "Aquaeductus.",
+              "keyTerms": [],
+              "a": "Право проведения водопровода."
+            },
+            {
+              "id": 11,
               "section": 0,
               "q": "Ave, Caesar, moritūri te salūtant!",
               "keyTerms": [],
               "a": "Славься, Цезарь! Идущие на смерть приветствуют тебя!"
             },
             {
-              "id": 5,
+              "id": 12,
+              "section": 0,
+              "q": "Casus.",
+              "keyTerms": [],
+              "a": "Случайность, случай."
+            },
+            {
+              "id": 13,
               "section": 0,
               "q": "Casus belli.",
               "keyTerms": [],
               "a": "Повод к войне."
             },
             {
-              "id": 6,
+              "id": 14,
+              "section": 0,
+              "q": "Causa privāta.",
+              "keyTerms": [],
+              "a": "Частное судебное право."
+            },
+            {
+              "id": 15,
+              "section": 0,
+              "q": "Contra factum non datur argumentum.",
+              "keyTerms": [],
+              "a": "Против факта не даётся аргумента."
+            },
+            {
+              "id": 16,
+              "section": 0,
+              "q": "Corpŏre et anĭmo.",
+              "keyTerms": [],
+              "a": "В намерении и предмете (букв. «телом и разумом»)."
+            },
+            {
+              "id": 17,
               "section": 0,
               "q": "Corpus delicti.",
               "keyTerms": [],
               "a": "Состав преступления."
             },
             {
-              "id": 7,
+              "id": 18,
               "section": 0,
               "q": "Corpus iuris civīlis.",
               "keyTerms": [],
               "a": "Свод гражданского (цивильного) права. Так называют собрание правовых текстов, составленное при императоре Юстиниане."
             },
             {
-              "id": 8,
+              "id": 19,
               "section": 0,
               "q": "Cui bono? Cui prodest?",
               "keyTerms": [],
               "a": "**Cui bono?** — Кому это на пользу?\n\n**Cui prodest?** — Кому это выгодно?"
             },
             {
-              "id": 9,
-              "section": 1,
+              "id": 20,
+              "section": 0,
               "q": "Culpa lata.",
               "keyTerms": [],
               "a": "Грубая небрежность."
             },
             {
-              "id": 10,
+              "id": 21,
+              "section": 0,
+              "q": "Culpa lata dolo aequiparātur.",
+              "keyTerms": [],
+              "a": "Грубая небрежность приравнивается к злому умыслу."
+            },
+            {
+              "id": 22,
+              "section": 0,
+              "q": "Culpa levis.",
+              "keyTerms": [],
+              "a": "Лёгкая небрежность."
+            },
+            {
+              "id": 23,
+              "section": 1,
+              "q": "Detentio.",
+              "keyTerms": [],
+              "a": "Держание."
+            },
+            {
+              "id": 24,
               "section": 1,
               "q": "Dic, duc, fac, fer!",
               "keyTerms": [],
               "a": "Говори, веди, делай, неси!\n\nВ учебном материале эти глаголы толкуются как четыре заповеди юриста. «Говори правду, веди дело честно, делай, что положено, стойко переноси трудности!»"
             },
             {
-              "id": 11,
+              "id": 25,
               "section": 1,
               "q": "Dolus malus.",
               "keyTerms": [],
               "a": "Злой умысел."
             },
             {
-              "id": 12,
+              "id": 26,
+              "section": 1,
+              "q": "Dominium.",
+              "keyTerms": [],
+              "a": "Собственность."
+            },
+            {
+              "id": 27,
               "section": 1,
               "q": "Dura lex, sed lex.",
               "keyTerms": [],
               "a": "Закон суров, но это закон."
             },
             {
-              "id": 13,
+              "id": 28,
+              "section": 1,
+              "q": "Exceptio.",
+              "keyTerms": [],
+              "a": "Эксцепция (букв. «изъятие», «исключение»)."
+            },
+            {
+              "id": 29,
               "section": 1,
               "q": "Ex delicto.",
               "keyTerms": [],
               "a": "Из правонарушения (из деликта)."
             },
             {
-              "id": 14,
+              "id": 30,
               "section": 1,
               "q": "Ex iustā causā.",
+              "keyTerms": [],
+              "a": "На справедливом (законном) основании."
+            },
+            {
+              "id": 31,
+              "section": 1,
+              "q": "Ex legitĭma causa.",
               "keyTerms": [],
               "a": "На законном основании."
             },
             {
-              "id": 15,
+              "id": 32,
+              "section": 1,
+              "q": "Ex silentio.",
+              "keyTerms": [],
+              "a": "По умолчанию."
+            },
+            {
+              "id": 33,
+              "section": 1,
+              "q": "Fiducia.",
+              "keyTerms": [],
+              "a": "Фидуция (форма залога)."
+            },
+            {
+              "id": 34,
               "section": 1,
               "q": "Habeas corpus!",
               "keyTerms": [],
               "a": "Доставь задержанного в суд!\n\nБуквально «имей тело». Смысл предписания — доставить задержанного к судье для проверки законности содержания под стражей."
             },
             {
-              "id": 16,
+              "id": 35,
+              "section": 1,
+              "q": "Hypothēca.",
+              "keyTerms": [],
+              "a": "Ипотека (форма залога)."
+            },
+            {
+              "id": 36,
               "section": 1,
               "q": "Ignorantia non est argumentum.",
               "keyTerms": [],
               "a": "Незнание — не довод."
             },
             {
-              "id": 17,
+              "id": 37,
+              "section": 1,
+              "q": "Imperitia.",
+              "keyTerms": [],
+              "a": "Неопытность, неумение."
+            },
+            {
+              "id": 38,
               "section": 1,
               "q": "In iudicando criminōsa celerĭtas.",
               "keyTerms": [],
               "a": "Поспешность при вынесении судебного решения преступна."
             },
             {
-              "id": 18,
+              "id": 39,
               "section": 1,
               "q": "In iure. In iudicio.",
               "keyTerms": [],
               "a": "**In iure** — перед магистратом, на первой стадии процесса.\n\n**In iudicio** — перед судьёй, на второй стадии процесса."
             },
             {
-              "id": 19,
+              "id": 40,
               "section": 1,
               "q": "In loco delicti. In flagranti delicto.",
               "keyTerms": [],
               "a": "**In loco delicti** — на месте правонарушения.\n\n**In flagranti delicto** — в момент совершения правонарушения, с поличным."
             },
             {
-              "id": 20,
+              "id": 41,
+              "section": 1,
+              "q": "Intentio.",
+              "keyTerms": [],
+              "a": "Интенция."
+            },
+            {
+              "id": 42,
+              "section": 1,
+              "q": "Iter.",
+              "keyTerms": [],
+              "a": "Право прохода."
+            },
+            {
+              "id": 43,
+              "section": 2,
+              "q": "Iura in re aliēna.",
+              "keyTerms": [],
+              "a": "Право на чужие вещи."
+            },
+            {
+              "id": 44,
+              "section": 2,
+              "q": "Ius abutendi.",
+              "keyTerms": [],
+              "a": "Право распоряжения вещью."
+            },
+            {
+              "id": 45,
               "section": 2,
               "q": "Ius civīle.",
               "keyTerms": [],
               "a": "Цивильное право."
             },
             {
-              "id": 21,
+              "id": 46,
               "section": 2,
               "q": "Ius est ars boni et aequi.",
               "keyTerms": [],
               "a": "Право — это искусство добра и справедливости."
             },
             {
-              "id": 22,
+              "id": 47,
+              "section": 2,
+              "q": "Ius fruendi.",
+              "keyTerms": [],
+              "a": "Право извлечения доходов."
+            },
+            {
+              "id": 48,
               "section": 2,
               "q": "Ius gentium.",
               "keyTerms": [],
               "a": "Право народов."
             },
             {
-              "id": 23,
+              "id": 49,
+              "section": 2,
+              "q": "Ius honorarium.",
+              "keyTerms": [],
+              "a": "Магистратское (преторское) право."
+            },
+            {
+              "id": 50,
               "section": 2,
               "q": "Ius naturāle.",
               "keyTerms": [],
               "a": "Естественное право."
             },
             {
-              "id": 24,
+              "id": 51,
+              "section": 2,
+              "q": "Ius possidendi.",
+              "keyTerms": [],
+              "a": "Право владения вещью."
+            },
+            {
+              "id": 52,
+              "section": 2,
+              "q": "Ius praetorium.",
+              "keyTerms": [],
+              "a": "Преторское право."
+            },
+            {
+              "id": 53,
               "section": 2,
               "q": "Ius Quiritium.",
               "keyTerms": [],
               "a": "Квиритское право (право римских граждан)."
             },
             {
-              "id": 25,
+              "id": 54,
+              "section": 2,
+              "q": "Ius utendi.",
+              "keyTerms": [],
+              "a": "Право пользоваться вещью."
+            },
+            {
+              "id": 55,
+              "section": 2,
+              "q": "Ius vindicandi.",
+              "keyTerms": [],
+              "a": "Право истребовать вещь."
+            },
+            {
+              "id": 56,
+              "section": 2,
+              "q": "Litis contestatio.",
+              "keyTerms": [],
+              "a": "Засвидетельствование спора."
+            },
+            {
+              "id": 57,
+              "section": 3,
+              "q": "Mancipatio.",
+              "keyTerms": [],
+              "a": "Манципация."
+            },
+            {
+              "id": 58,
               "section": 3,
               "q": "Matrimonium cum manu. Matrimonium sine manu.",
               "keyTerms": [],
               "a": "**Matrimonium cum manu** — брак с властью мужа над женой.\n\n**Matrimonium sine manu** — брак без власти мужа над женой."
             },
             {
-              "id": 26,
+              "id": 59,
               "section": 3,
               "q": "Minĭmum minimōrum.",
               "keyTerms": [],
               "a": "Наименьшее из наименьшего (самый минимум)."
             },
             {
-              "id": 27,
+              "id": 60,
               "section": 3,
               "q": "Modus vivendi.",
               "keyTerms": [],
               "a": "Образ жизни."
             },
             {
-              "id": 28,
+              "id": 61,
               "section": 3,
               "q": "Mores maiōrum.",
               "keyTerms": [],
               "a": "Обычаи предков."
             },
             {
-              "id": 29,
+              "id": 62,
               "section": 3,
               "q": "Mutātis mutandis.",
               "keyTerms": [],
               "a": "С необходимыми изменениями. Буквально «изменив то, что следует изменить»."
             },
             {
-              "id": 30,
+              "id": 63,
+              "section": 3,
+              "q": "Nemĭni res sua servit.",
+              "keyTerms": [],
+              "a": "Никто не может иметь сервитутного права на свою вещь."
+            },
+            {
+              "id": 64,
               "section": 3,
               "q": "Nemo debet bis punīri pro uno delicto.",
               "keyTerms": [],
               "a": "Никто не должен быть дважды наказан за одно и то же правонарушение."
             },
             {
-              "id": 31,
+              "id": 65,
               "section": 3,
               "q": "Nemo praesumĭtur malus.",
               "keyTerms": [],
               "a": "Ни в ком заранее не предполагают злого умысла."
             },
             {
-              "id": 32,
+              "id": 66,
+              "section": 3,
+              "q": "Nuda propriĕtas.",
+              "keyTerms": [],
+              "a": "Голая собственность."
+            },
+            {
+              "id": 67,
+              "section": 3,
+              "q": "Nudum ius.",
+              "keyTerms": [],
+              "a": "Голое право."
+            },
+            {
+              "id": 68,
               "section": 3,
               "q": "Nullum crimen, nulla poena sine lege.",
               "keyTerms": [],
               "a": "Нет преступления, нет наказания без закона."
             },
             {
-              "id": 33,
+              "id": 69,
               "section": 4,
               "q": "Onus probandi.",
               "keyTerms": [],
               "a": "Бремя доказывания."
             },
             {
-              "id": 34,
+              "id": 70,
               "section": 4,
               "q": "Pacta sunt servanda.",
               "keyTerms": [],
               "a": "Договоры должны соблюдаться."
             },
             {
-              "id": 35,
+              "id": 71,
               "section": 4,
               "q": "Panem et circenses!",
               "keyTerms": [],
               "a": "Хлеба и зрелищ!"
             },
             {
-              "id": 36,
+              "id": 72,
+              "section": 4,
+              "q": "Pignus.",
+              "keyTerms": [],
+              "a": "Пигнус (форма залога)."
+            },
+            {
+              "id": 73,
+              "section": 4,
+              "q": "Pluspetitio.",
+              "keyTerms": [],
+              "a": "Преувеличение требования."
+            },
+            {
+              "id": 74,
+              "section": 4,
+              "q": "Possessio.",
+              "keyTerms": [],
+              "a": "Владение."
+            },
+            {
+              "id": 75,
               "section": 4,
               "q": "Prior tempǒre prior iure.",
               "keyTerms": [],
               "a": "Первый по времени — первый по праву."
             },
             {
-              "id": 37,
+              "id": 76,
+              "section": 4,
+              "q": "Pro bono publĭco.",
+              "keyTerms": [],
+              "a": "Ради общественного блага."
+            },
+            {
+              "id": 77,
+              "section": 4,
+              "q": "Propriĕtas.",
+              "keyTerms": [],
+              "a": "Собственность."
+            },
+            {
+              "id": 78,
               "section": 4,
               "q": "Quis? Quid? Ubi? Quibus auxiliis? Cur? Quomǒdo? Quando?",
               "keyTerms": [],
               "a": "Кто? Что? Где? С чьей помощью? Почему? Каким образом? Когда?\n\nВ зависимости от контекста «quibus auxiliis» также означает «какими средствами», а «cur» — «зачем»."
             },
             {
-              "id": 38,
+              "id": 79,
               "section": 4,
               "q": "Quod erat demonstrandum.",
               "keyTerms": [],
               "a": "Что и требовалось доказать."
             },
             {
-              "id": 39,
+              "id": 80,
+              "section": 4,
+              "q": "Rei vindicatio.",
+              "keyTerms": [],
+              "a": "Истребование вещи."
+            },
+            {
+              "id": 81,
+              "section": 4,
+              "q": "Res mancĭpi.",
+              "keyTerms": [],
+              "a": "Вещи манципируемые."
+            },
+            {
+              "id": 82,
+              "section": 4,
+              "q": "Res nec mancĭpi.",
+              "keyTerms": [],
+              "a": "Вещи неманципируемые."
+            },
+            {
+              "id": 83,
+              "section": 4,
+              "q": "Servĭtus, quae in non faciendo.",
+              "keyTerms": [],
+              "a": "Сервитут, который заключается в обязанности не делать."
+            },
+            {
+              "id": 84,
+              "section": 4,
+              "q": "Servĭtus, quae in patiendo.",
+              "keyTerms": [],
+              "a": "Сервитут, который заключается в обязанности допускать."
+            },
+            {
+              "id": 85,
+              "section": 4,
+              "q": "Servitūtes personārum.",
+              "keyTerms": [],
+              "a": "Личные сервитуты."
+            },
+            {
+              "id": 86,
+              "section": 4,
+              "q": "Servitūtes praediōrum.",
+              "keyTerms": [],
+              "a": "Предиальные сервитуты."
+            },
+            {
+              "id": 87,
               "section": 4,
               "q": "Status civitātis.",
               "keyTerms": [],
               "a": "Статус гражданства."
             },
             {
-              "id": 40,
+              "id": 88,
               "section": 4,
               "q": "Status familiae.",
               "keyTerms": [],
               "a": "Семейный статус."
             },
             {
-              "id": 41,
+              "id": 89,
               "section": 4,
               "q": "Status in statu.",
               "keyTerms": [],
               "a": "Государство в государстве."
             },
             {
-              "id": 42,
+              "id": 90,
               "section": 4,
               "q": "Status libertātis.",
               "keyTerms": [],
               "a": "Статус свободы."
             },
             {
-              "id": 43,
+              "id": 91,
+              "section": 4,
+              "q": "Summa iniuria.",
+              "keyTerms": [],
+              "a": "Высшая несправедливость."
+            },
+            {
+              "id": 92,
               "section": 4,
               "q": "Summum ius – summa iniuria.",
               "keyTerms": [],
               "a": "Высшее право — высшая несправедливость.\n\nЧрезмерно строгое применение закона может привести к величайшей несправедливости."
             },
             {
-              "id": 44,
+              "id": 93,
               "section": 4,
               "q": "Suum cuīque.",
               "keyTerms": [],
               "a": "Каждому своё."
             },
             {
-              "id": 45,
+              "id": 94,
+              "section": 4,
+              "q": "Traditio.",
+              "keyTerms": [],
+              "a": "Традиция."
+            },
+            {
+              "id": 95,
+              "section": 4,
+              "q": "Ususfructus.",
+              "keyTerms": [],
+              "a": "Узуфрукт."
+            },
+            {
+              "id": 96,
+              "section": 4,
+              "q": "Via.",
+              "keyTerms": [],
+              "a": "Право проезда на телеге с поклажей."
+            },
+            {
+              "id": 97,
+              "section": 4,
+              "q": "Vim vi repellĕre licet.",
+              "keyTerms": [],
+              "a": "Насилие дозволяется отражать силой."
+            },
+            {
+              "id": 98,
               "section": 4,
               "q": "Vis maior.",
               "keyTerms": [],
